@@ -130,9 +130,16 @@ export class GuiRender extends Render {
    * @param layers Array of GuiLayer descriptors or texture-name strings.
    */
   async render(layers: Array<GuiLayer | string>): Promise<void> {
-    // First render: build camera + WebGLRenderer. Subsequent calls reuse the existing
-    // renderer/canvas and only swap the GUI meshes, avoiding WebGLRenderer re-creation.
-    if (!this.initialized) {
+    // Attached path: clear only this type's prior meshes in the shared scene.
+    // Do NOT call initScene() (scene/camera/renderer already shared from the host).
+    // Do NOT add a light (GuiRender uses MeshBasicMaterial so no light needed regardless).
+    // Do NOT call start() (host runs the rAF loop).
+    //
+    // Non-attached: First render builds camera + WebGLRenderer. Subsequent calls reuse the
+    // existing renderer/canvas and only swap the GUI meshes, avoiding re-creation.
+    if (this.attached) {
+      this.disposeGuiMeshes();
+    } else if (!this.initialized) {
       this.initScene();
       this.initialized = true;
     } else {
@@ -224,7 +231,7 @@ export class GuiRender extends Render {
       this.camera.updateProjectionMatrix();
     }
 
-    this.start();
+    if (!this.attached) this.start();
   }
 
   override dispose(): void {

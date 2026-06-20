@@ -12,6 +12,9 @@ export abstract class Render {
   protected renderer?: THREE.WebGLRenderer;
   protected controls?: { dispose(): void };
 
+  /** True once attachTo() has pointed this render at another render's scene/camera/renderer. */
+  protected attached = false;
+
   private running = false;
   private frameHandle = 0;
 
@@ -26,8 +29,24 @@ export abstract class Render {
       (typeof document !== "undefined" ? document.body : (undefined as unknown as HTMLElement));
   }
 
+  /**
+   * Share another render's scene, camera, renderer, and host element with this render so
+   * multiple renders draw into one canvas (used by CombinedRender). Must be called before
+   * render(). Replaces v1's window-global workaround with a typed, protected primitive.
+   */
+  protected attachTo(target: Render): void {
+    this.scene = target.scene;
+    this.camera = target.camera;
+    this.renderer = target.renderer;
+    // element is readonly — use a narrow cast to share the host element without going public.
+    (this as { element: HTMLElement }).element = target.element;
+    this.attached = true;
+  }
+
   /** Builds camera + WebGL renderer and attaches the canvas. Call before start(). */
   protected initScene(): void {
+    // When attached, scene/camera/renderer already come from the host — skip own GL setup.
+    if (this.attached) return;
     const { camera, canvas } = this.options;
     const width = canvas.width ?? this.element.clientWidth ?? 100;
     const height = canvas.height ?? this.element.clientHeight ?? 100;

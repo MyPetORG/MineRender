@@ -64,7 +64,13 @@ export class EntityRender extends Render {
   }
 
   async render(input: EntityInput | EntityInput[] | string): Promise<void> {
-    if (!this.initialized) {
+    if (this.attached) {
+      // Attached path: clear only this type's prior meshes in the shared scene.
+      // Do NOT call initScene() (scene/camera/renderer already shared from the host).
+      // Do NOT add a light (CombinedRender adds one shared ambient light).
+      // Do NOT call start() (host runs the rAF loop).
+      this.disposeEntityMeshes();
+    } else if (!this.initialized) {
       this.initScene();
       this.initialized = true;
       // Add ambient light without tagging renderType so it survives re-render clears.
@@ -97,7 +103,7 @@ export class EntityRender extends Render {
       }),
     );
 
-    this.start();
+    if (!this.attached) this.start();
   }
 
   override dispose(): void {

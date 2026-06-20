@@ -88,7 +88,13 @@ export class ModelRender extends Render {
   }
 
   async render(models: Array<string | ModelInput>): Promise<void> {
-    if (!this.initialized) {
+    if (this.attached) {
+      // Attached path: clear only this type's prior meshes in the shared scene.
+      // Do NOT call initScene() (scene/camera/renderer already shared from the host).
+      // Do NOT add a light (CombinedRender adds one shared ambient light).
+      // Do NOT call start() (host runs the rAF loop).
+      this.disposeModelMeshes();
+    } else if (!this.initialized) {
       this.initScene();
       this.initialized = true;
       // Add ambient light without tagging renderType so it survives re-render clears.
@@ -130,7 +136,7 @@ export class ModelRender extends Render {
       this.addToScene(instanced);
     }
 
-    this.start();
+    if (!this.attached) this.start();
   }
 
   // NOTE: blockstate-variant resolution is not yet implemented — the NBT layer computes a variant

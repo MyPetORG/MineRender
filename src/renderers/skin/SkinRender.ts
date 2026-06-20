@@ -24,15 +24,25 @@ export class SkinRender extends Render {
   }
 
   async render(skin: string | ImageBitmap | HTMLImageElement): Promise<void> {
-    this.initScene();
+    if (this.attached) {
+      // Attached path: clear prior skin-tagged meshes in the shared scene, then re-add.
+      // Do NOT call initScene() (scene/camera/renderer already shared from the host).
+      // Do NOT add a light (CombinedRender adds one shared ambient light).
+      // Do NOT call start() (host runs the rAF loop).
+      this.clearScene(true);
+    } else {
+      this.initScene();
+      this.scene.add(new THREE.AmbientLight(0xffffff, 1));
+    }
+
     const texture = await this.toTexture(skin);
     const group = buildSkinGeometry(this.slim);
     group.traverse((obj) => {
       if (obj instanceof THREE.Mesh) (obj.material as THREE.MeshBasicMaterial).map = texture;
     });
     this.addToScene(group);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1));
-    this.start();
+
+    if (!this.attached) this.start();
   }
 
   private async toTexture(skin: string | ImageBitmap | HTMLImageElement): Promise<THREE.Texture> {
