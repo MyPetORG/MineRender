@@ -1,0 +1,34 @@
+export type RenderType = "skin" | "model" | "entity" | "gui" | "combined";
+
+export interface CameraOptions {
+  type: "perspective" | "orthographic";
+  x: number;
+  y: number;
+  z: number;
+  target: [number, number, number];
+}
+export interface ControlsOptions {
+  enabled: boolean;
+  zoom: boolean;
+  rotate: boolean;
+  pan: boolean;
+}
+export interface CanvasOptions {
+  width?: number;
+  height?: number;
+}
+export interface RenderOptions {
+  camera: CameraOptions;
+  controls: ControlsOptions;
+  canvas: CanvasOptions;
+  frameRateLimit: number;
+  pauseHidden: boolean;
+  showAxes: boolean;
+  showGrid: boolean;
+  enableStats: boolean;
+}
+
+/** Tagged onto every scene object so CombinedRender can manage by type. */
+export interface MineRenderUserData {
+  renderType: RenderType;
+}
