@@ -6,6 +6,8 @@ export default defineConfig({
     alias: {
       "minerender/skin": resolve(__dirname, "../src/renderers/skin/index.ts"),
       "minerender/model": resolve(__dirname, "../src/renderers/model/index.ts"),
+      "minerender/entity": resolve(__dirname, "../src/renderers/entity/index.ts"),
+      "minerender/gui": resolve(__dirname, "../src/renderers/gui/index.ts"),
       minerender: resolve(__dirname, "../src/index.ts"),
     },
   },

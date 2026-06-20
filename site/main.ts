@@ -1,11 +1,15 @@
 import "./styles.css";
 import { mountSkin } from "./pages/skin";
 import { mountModel, mountStructure } from "./pages/model";
+import { mountEntity } from "./pages/entity";
+import { mountGui } from "./pages/gui";
 
 const examples: Array<{ id: string; label: string; mount: (el: HTMLElement) => Promise<void> }> = [
   { id: "skin", label: "Skin", mount: mountSkin },
   { id: "model", label: "Model", mount: mountModel },
   { id: "structure", label: "Structure", mount: mountStructure },
+  { id: "entity", label: "Entity", mount: mountEntity },
+  { id: "gui", label: "GUI", mount: mountGui },
 ];
 
 const app = document.getElementById("app")!;
