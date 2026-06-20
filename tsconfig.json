@@ -8,7 +8,16 @@
     "noUncheckedIndexedAccess": true,
     "declaration": true,
     "skipLibCheck": true,
-    "types": ["vitest/globals"]
+    "types": ["vitest/globals"],
+    "paths": {
+      "minerender": ["./src/index.ts"],
+      "minerender/skin": ["./src/renderers/skin/index.ts"],
+      "minerender/model": ["./src/renderers/model/index.ts"],
+      "minerender/entity": ["./src/renderers/entity/index.ts"],
+      "minerender/gui": ["./src/renderers/gui/index.ts"],
+      "minerender/combined": ["./src/renderers/combined/index.ts"]
+    }
   },
-  "include": ["src", "test", "site"]
+  "include": ["src", "test", "site"],
+  "exclude": ["site/vite.config.ts"]
 }
