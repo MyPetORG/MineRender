@@ -1,0 +1,88 @@
+import * as THREE from "three";
+import type { DeepPartial, RenderOptions, RenderType } from "./types";
+import { DEFAULT_OPTIONS, mergeOptions } from "./options";
+
+export abstract class Render {
+  readonly options: RenderOptions;
+  readonly element: HTMLElement;
+  protected abstract renderType: RenderType;
+
+  protected scene: THREE.Scene = new THREE.Scene();
+  protected camera!: THREE.Camera;
+  protected renderer?: THREE.WebGLRenderer;
+  protected controls?: { dispose(): void };
+
+  private running = false;
+  private frameHandle = 0;
+
+  constructor(
+    options: DeepPartial<RenderOptions> | undefined,
+    defaults: DeepPartial<RenderOptions> | undefined,
+    element?: HTMLElement,
+  ) {
+    this.options = mergeOptions<RenderOptions>(DEFAULT_OPTIONS, defaults, options);
+    this.element = element ?? (typeof document !== "undefined" ? document.body : (undefined as unknown as HTMLElement));
+  }
+
+  /** Builds camera + WebGL renderer and attaches the canvas. Call before start(). */
+  protected initScene(): void {
+    const { camera, canvas } = this.options;
+    const width = canvas.width ?? this.element.clientWidth ?? 100;
+    const height = canvas.height ?? this.element.clientHeight ?? 100;
+    this.camera =
+      camera.type === "orthographic"
+        ? new THREE.OrthographicCamera(-width / 2, width / 2, height / 2, -height / 2, 0.1, 1000)
+        : new THREE.PerspectiveCamera(50, width / height, 0.1, 1000);
+    this.camera.position.set(camera.x, camera.y, camera.z);
+    this.camera.lookAt(new THREE.Vector3(...camera.target));
+
+    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    this.renderer.setSize(width, height);
+    this.element.appendChild(this.renderer.domElement);
+
+    if (this.options.showAxes) this.scene.add(new THREE.AxesHelper(16));
+    if (this.options.showGrid) this.scene.add(new THREE.GridHelper(32, 32));
+  }
+
+  protected addToScene(obj: THREE.Object3D): void {
+    obj.userData.renderType = this.renderType;
+    this.scene.add(obj);
+  }
+
+  clearScene(onlySelfType = false): void {
+    for (const child of [...this.scene.children]) {
+      if (!onlySelfType || child.userData.renderType === this.renderType) {
+        this.scene.remove(child);
+      }
+    }
+  }
+
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    const loop = () => {
+      if (!this.running) return;
+      this.frameHandle = requestAnimationFrame(loop);
+      if (this.renderer) this.renderer.render(this.scene, this.camera);
+    };
+    loop();
+  }
+
+  stop(): void {
+    this.running = false;
+    if (this.frameHandle) cancelAnimationFrame(this.frameHandle);
+  }
+
+  toImage(trim = false, mime = "image/png"): string {
+    if (!this.renderer) return "";
+    if (!trim) return this.renderer.domElement.toDataURL(mime);
+    return this.renderer.domElement.toDataURL(mime); // trim implemented in a later renderer task
+  }
+
+  dispose(): void {
+    this.stop();
+    this.controls?.dispose();
+    this.renderer?.dispose();
+    this.renderer?.domElement.remove();
+  }
+}

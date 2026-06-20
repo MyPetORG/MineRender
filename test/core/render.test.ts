@@ -1,0 +1,27 @@
+import { describe, it, expect } from "vitest";
+import * as THREE from "three";
+import { Render } from "../../src/core/Render";
+import type { RenderType } from "../../src/core/types";
+
+class TestRender extends Render {
+  protected renderType: RenderType = "skin";
+  exposeAdd(obj: THREE.Object3D) { this.addToScene(obj); }
+  get sceneChildren() { return this.scene.children; }
+}
+
+describe("Render base", () => {
+  it("merges defaults with user options", () => {
+    const r = new TestRender({ camera: { x: 5 } }, { showAxes: true });
+    expect(r.options.camera.x).toBe(5);
+    expect(r.options.showAxes).toBe(true);
+    expect(r.options.controls.zoom).toBe(true);
+  });
+
+  it("tags added objects with the renderType", () => {
+    const r = new TestRender(undefined, undefined);
+    const mesh = new THREE.Object3D();
+    r.exposeAdd(mesh);
+    expect(mesh.userData.renderType).toBe("skin");
+    expect(r.sceneChildren).toContain(mesh);
+  });
+});
