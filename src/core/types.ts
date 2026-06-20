@@ -1,5 +1,7 @@
 export type RenderType = "skin" | "model" | "entity" | "gui" | "combined";
 
+export type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T;
+
 export interface CameraOptions {
   type: "perspective" | "orthographic";
   x: number;

@@ -1,4 +1,4 @@
-import type { RenderOptions } from "./types";
+import type { DeepPartial, RenderOptions } from "./types";
 
 export const DEFAULT_OPTIONS: RenderOptions = {
   camera: { type: "perspective", x: 20, y: 35, z: 20, target: [0, 0, 0] },
@@ -15,7 +15,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-export function mergeOptions<T extends object>(...sources: Array<Partial<T> | undefined>): T {
+export function mergeOptions<T extends object>(...sources: Array<DeepPartial<T> | undefined>): T {
   const out: Record<string, unknown> = {};
   for (const src of sources) {
     if (!src) continue;
