@@ -6,8 +6,8 @@ export default defineConfig({
     lib: {
       entry: {
         index: resolve(__dirname, "src/index.ts"),
-        "skin/index": resolve(__dirname, "src/renderers/skin/index.ts"),
-        // model/entity/gui/combined entries are added by their respective plans (2-4) as each renderer lands
+        "renderers/skin/index": resolve(__dirname, "src/renderers/skin/index.ts"),
+        // renderers/model|entity|gui|combined added by Plans 2-4 as each lands
       },
       formats: ["es"],
     },

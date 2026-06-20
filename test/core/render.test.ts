@@ -6,6 +6,10 @@ import type { RenderType } from "../../src/core/types";
 class TestRender extends Render {
   protected renderType: RenderType = "skin";
   exposeAdd(obj: THREE.Object3D) { this.addToScene(obj); }
+  exposeAddForeign(obj: THREE.Object3D, type: RenderType) {
+    obj.userData.renderType = type;
+    this.scene.add(obj);
+  }
   get sceneChildren() { return this.scene.children; }
 }
 
@@ -23,5 +27,32 @@ describe("Render base", () => {
     r.exposeAdd(mesh);
     expect(mesh.userData.renderType).toBe("skin");
     expect(r.sceneChildren).toContain(mesh);
+  });
+
+  it("clearScene() removes all children", () => {
+    const r = new TestRender(undefined, undefined);
+    r.exposeAdd(new THREE.Object3D());
+    r.exposeAdd(new THREE.Object3D());
+    expect(r.sceneChildren.length).toBe(2);
+    r.clearScene();
+    expect(r.sceneChildren.length).toBe(0);
+  });
+
+  it("clearScene(true) removes only children matching this renderer's renderType", () => {
+    const r = new TestRender(undefined, undefined);
+    const own = new THREE.Object3D();
+    const foreign = new THREE.Object3D();
+    r.exposeAdd(own);                        // tagged as "skin"
+    r.exposeAddForeign(foreign, "model");    // tagged as "model"
+    expect(r.sceneChildren.length).toBe(2);
+    r.clearScene(true);
+    expect(r.sceneChildren.length).toBe(1);
+    expect(r.sceneChildren).not.toContain(own);
+    expect(r.sceneChildren).toContain(foreign);
+  });
+
+  it("dispose() does not throw when initScene was never called", () => {
+    const r = new TestRender(undefined, undefined);
+    expect(() => r.dispose()).not.toThrow();
   });
 });
