@@ -1,7 +1,10 @@
 // test/workers/dispatch.test.ts
 import { describe, it, expect } from "vitest";
+import { write, Int32 } from "nbtify";
 import { dispatch } from "../../src/workers/dispatch";
+import { parseNbt } from "../../src/formats/nbt";
 import type { ModelJson } from "../../src/formats/model";
+import type { BlockPlacement } from "../../src/formats/nbt";
 
 const models: Record<string, ModelJson> = {
   "block/stone": { parent: "block/cube_all", textures: { all: "block/stone" } },
@@ -48,5 +51,57 @@ describe("dispatch", () => {
     });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toMatch(/compound/);
+  });
+
+  it("dispatches a structure request and returns placements (green path)", async () => {
+    const structure = {
+      palette: [
+        { Name: "minecraft:air" },
+        { Name: "minecraft:stone", Properties: { facing: "north", snowy: "false" } },
+      ],
+      blocks: [
+        { state: new Int32(0), pos: [new Int32(0), new Int32(0), new Int32(0)] },
+        { state: new Int32(1), pos: [new Int32(1), new Int32(2), new Int32(3)] },
+      ],
+    };
+    const bytes = await write(structure as never);
+    const root = await parseNbt(bytes);
+    const res = await dispatch({ id: 4, kind: "structure", root });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const placements = res.result as BlockPlacement[];
+      expect(placements).toHaveLength(1);
+      expect(placements[0]).toEqual({
+        model: "stone",
+        variant: "facing=north,snowy=false",
+        position: [16, 32, 48],
+      });
+      expect(res.id).toBe(4);
+    }
+  });
+
+  it("dispatches a schematic request and returns placements (green path)", async () => {
+    const schematic = {
+      Width: new Int32(1),
+      Height: new Int32(1),
+      Length: new Int32(1),
+      Blocks: new Int8Array([1]),
+      Data: new Int8Array([0]),
+    };
+    const bytes = await write(schematic as never);
+    const root = await parseNbt(bytes);
+    const res = await dispatch({
+      id: 5,
+      kind: "schematic",
+      root,
+      idsToNames: { blocks: { "1:0": "minecraft:stone" } },
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const placements = res.result as BlockPlacement[];
+      expect(placements).toHaveLength(1);
+      expect(placements[0]).toEqual({ model: "stone", variant: "", position: [0, 0, 0] });
+      expect(res.id).toBe(5);
+    }
   });
 });

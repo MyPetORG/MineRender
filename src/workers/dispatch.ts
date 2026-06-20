@@ -1,7 +1,7 @@
 // src/workers/dispatch.ts
 import { resolveModel } from "../formats/model";
 import { elementsToGeometries } from "../formats/elements";
-import { structureToModels } from "../formats/nbt";
+import { structureToModels, schematicToModels } from "../formats/nbt";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 
 export async function dispatch(req: WorkerRequest): Promise<WorkerResponse> {
@@ -20,6 +20,14 @@ export async function dispatch(req: WorkerRequest): Promise<WorkerResponse> {
       }
       case "structure": {
         return { id: req.id, ok: true, result: structureToModels(req.root) };
+      }
+      case "schematic": {
+        return { id: req.id, ok: true, result: schematicToModels(req.root, req.idsToNames) };
+      }
+      default: {
+        const _exhaustive: never = req;
+        void _exhaustive;
+        return { id: (req as { id: number }).id, ok: false, error: "Unknown request kind" };
       }
     }
   } catch (err) {

@@ -20,8 +20,14 @@ export interface StructureRequest {
   kind: "structure";
   root: NbtRoot;
 }
+export interface SchematicRequest {
+  id: number;
+  kind: "schematic";
+  root: NbtRoot;
+  idsToNames: { blocks: Record<string, string> };
+}
 
-export type WorkerRequest = ResolveModelRequest | ElementsRequest | StructureRequest;
+export type WorkerRequest = ResolveModelRequest | ElementsRequest | StructureRequest | SchematicRequest;
 
 export interface WorkerResponseOk {
   id: number;
