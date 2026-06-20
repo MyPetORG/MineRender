@@ -8,7 +8,8 @@ export default defineConfig({
         index: resolve(__dirname, "src/index.ts"),
         "renderers/skin/index": resolve(__dirname, "src/renderers/skin/index.ts"),
         "renderers/model/index": resolve(__dirname, "src/renderers/model/index.ts"),
-        // renderers/entity|gui|combined added by Plans 3-4 as each lands
+        "renderers/entity/index": resolve(__dirname, "src/renderers/entity/index.ts"),
+        // renderers/gui|combined added by Plans 3-4 as each lands
       },
       formats: ["es"],
     },

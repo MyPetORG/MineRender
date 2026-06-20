@@ -5,6 +5,8 @@ export { SkinRender } from "./renderers/skin/index";
 export type { SkinRenderOptions } from "./renderers/skin/index";
 export { ModelRender } from "./renderers/model/index";
 export type { ModelRenderOptions, ModelInput } from "./renderers/model/index";
+export { EntityRender } from "./renderers/entity/index";
+export type { EntityRenderOptions, EntityInput } from "./renderers/entity/index";
 export type { AssetSource } from "./assets/source";
 export { parseNbt, structureToModels, schematicToModels } from "./formats/nbt";
 export type { BlockPlacement, NbtRoot } from "./formats/nbt";
