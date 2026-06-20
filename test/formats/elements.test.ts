@@ -25,6 +25,22 @@ describe("defaultFaceUv", () => {
     // v1 up fallback: [from.x, from.z, to.x, to.z]
     expect(defaultFaceUv("up", [2, 0, 4], [10, 16, 12])).toEqual([2, 4, 10, 12]);
   });
+  it("derives the v1 fallback UV for a down face", () => {
+    // v1 down fallback: [from.x, 16 - to.z, to.x, 16 - from.z]
+    expect(defaultFaceUv("down", [2, 4, 6], [10, 12, 14])).toEqual([2, 2, 10, 10]);
+  });
+  it("derives the v1 fallback UV for a south face", () => {
+    // v1 south fallback: [from.x, 16 - to.y, to.x, 16 - from.y]
+    expect(defaultFaceUv("south", [2, 4, 6], [10, 12, 14])).toEqual([2, 4, 10, 12]);
+  });
+  it("derives the v1 fallback UV for a west face", () => {
+    // v1 west fallback: [from.z, 16 - to.y, to.z, 16 - from.z]
+    expect(defaultFaceUv("west", [2, 4, 6], [10, 12, 14])).toEqual([6, 4, 14, 10]);
+  });
+  it("derives the v1 fallback UV for an east face", () => {
+    // v1 east fallback: [16 - to.z, 16 - to.y, 16 - from.z, 16 - from.y]
+    expect(defaultFaceUv("east", [2, 4, 6], [10, 12, 14])).toEqual([2, 4, 10, 12]);
+  });
 });
 
 describe("elementToGeometry", () => {
