@@ -21,7 +21,9 @@ export abstract class Render {
     element?: HTMLElement,
   ) {
     this.options = mergeOptions<RenderOptions>(DEFAULT_OPTIONS, defaults, options);
-    this.element = element ?? (typeof document !== "undefined" ? document.body : (undefined as unknown as HTMLElement));
+    this.element =
+      element ??
+      (typeof document !== "undefined" ? document.body : (undefined as unknown as HTMLElement));
   }
 
   /** Builds camera + WebGL renderer and attaches the canvas. Call before start(). */

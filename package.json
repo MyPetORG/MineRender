@@ -4,14 +4,34 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./skin": { "types": "./dist/skin/index.d.ts", "import": "./dist/skin/index.js" },
-    "./model": { "types": "./dist/model/index.d.ts", "import": "./dist/model/index.js" },
-    "./entity": { "types": "./dist/entity/index.d.ts", "import": "./dist/entity/index.js" },
-    "./gui": { "types": "./dist/gui/index.d.ts", "import": "./dist/gui/index.js" },
-    "./combined": { "types": "./dist/combined/index.d.ts", "import": "./dist/combined/index.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./skin": {
+      "types": "./dist/skin/index.d.ts",
+      "import": "./dist/skin/index.js"
+    },
+    "./model": {
+      "types": "./dist/model/index.d.ts",
+      "import": "./dist/model/index.js"
+    },
+    "./entity": {
+      "types": "./dist/entity/index.d.ts",
+      "import": "./dist/entity/index.js"
+    },
+    "./gui": {
+      "types": "./dist/gui/index.d.ts",
+      "import": "./dist/gui/index.js"
+    },
+    "./combined": {
+      "types": "./dist/combined/index.d.ts",
+      "import": "./dist/combined/index.js"
+    }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "dev": "vite --config site/vite.config.ts",
     "build": "vite build && tsc -p tsconfig.build.json --emitDeclarationOnly",
@@ -20,7 +40,9 @@
     "e2e": "playwright test",
     "lint": "eslint . && prettier --check ."
   },
-  "peerDependencies": { "three": ">=0.160.0" },
+  "peerDependencies": {
+    "three": ">=0.160.0"
+  },
   "devDependencies": {
     "three": "^0.160.0",
     "@types/three": "^0.160.0",

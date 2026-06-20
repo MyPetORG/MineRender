@@ -21,11 +21,12 @@ export function mergeOptions<T extends object>(...sources: Array<DeepPartial<T> 
     if (!src) continue;
     for (const [key, value] of Object.entries(src)) {
       const prev = out[key];
-      out[key] = isPlainObject(value) && isPlainObject(prev)
-        ? mergeOptions(prev as object, value as object)
-        : isPlainObject(value)
-          ? mergeOptions({}, value as object)
-          : value;
+      out[key] =
+        isPlainObject(value) && isPlainObject(prev)
+          ? mergeOptions(prev as object, value as object)
+          : isPlainObject(value)
+            ? mergeOptions({}, value as object)
+            : value;
     }
   }
   return out as T;

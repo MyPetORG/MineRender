@@ -9,7 +9,9 @@ const app = document.getElementById("app")!;
 const nav = document.getElementById("nav")!;
 for (const ex of examples) {
   const a = document.createElement("a");
-  a.href = `#${ex.id}`; a.textContent = ex.label; a.style.marginRight = "1rem";
+  a.href = `#${ex.id}`;
+  a.textContent = ex.label;
+  a.style.marginRight = "1rem";
   nav.appendChild(a);
 }
 

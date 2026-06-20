@@ -15,7 +15,11 @@ export class SkinRender extends Render {
   private readonly slim: boolean;
 
   constructor(options: SkinRenderOptions = {}, element?: HTMLElement) {
-    super(options, { camera: { x: 20, y: 25, z: 30, target: [0, 0, 0], type: "perspective" } }, element);
+    super(
+      options,
+      { camera: { x: 20, y: 25, z: 30, target: [0, 0, 0], type: "perspective" } },
+      element,
+    );
     this.slim = options.slim ?? false;
   }
 

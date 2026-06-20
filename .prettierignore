@@ -1,0 +1,29 @@
+# Build outputs
+dist/
+node_modules/
+
+# v1 legacy files kept for porting reference (Plans 2-4); removed when each plan completes
+src/**/*.js
+src/lib/
+docs/
+js/
+res/
+webpack.config.js
+stats.json
+
+# Static site assets
+index.html
+demo/
+test/
+embed/
+img/
+server/
+manifest.json
+sitemap.xml
+CNAME
+keybase.txt
+renovate.json
+CLAUDE.md
+
+# Planning / task-brief docs (not source code)
+.superpowers/

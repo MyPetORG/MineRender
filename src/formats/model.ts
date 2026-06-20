@@ -63,7 +63,10 @@ export async function resolveModel(name: string, load: ModelLoader): Promise<Res
   const resolvedElements = elements.map((el) => ({
     ...el,
     faces: Object.fromEntries(
-      Object.entries(el.faces).map(([dir, face]) => [dir, { ...face, texture: deref(face.texture, textures) }])
+      Object.entries(el.faces).map(([dir, face]) => [
+        dir,
+        { ...face, texture: deref(face.texture, textures) },
+      ]),
     ),
   }));
 

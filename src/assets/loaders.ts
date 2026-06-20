@@ -23,16 +23,28 @@ export function loadJson<T>(source: AssetSource, path: string, cache?: AssetCach
   return cache ? cache.get(`json:${url}`, run) : run();
 }
 
-export function loadModelJson(source: AssetSource, name: string, cache?: AssetCache): Promise<ModelJson> {
+export function loadModelJson(
+  source: AssetSource,
+  name: string,
+  cache?: AssetCache,
+): Promise<ModelJson> {
   return loadJson<ModelJson>(source, `/assets/minecraft/models/${normalizeName(name)}.json`, cache);
 }
 
-export function loadImage(source: AssetSource, path: string, cache?: AssetCache): Promise<ImageBitmap> {
+export function loadImage(
+  source: AssetSource,
+  path: string,
+  cache?: AssetCache,
+): Promise<ImageBitmap> {
   const url = source.resolve(path);
   const run = async () => createImageBitmap(await (await fetchOrThrow(url)).blob());
   return cache ? cache.get(`img:${url}`, run) : run();
 }
 
-export function loadTextureImage(source: AssetSource, name: string, cache?: AssetCache): Promise<ImageBitmap> {
+export function loadTextureImage(
+  source: AssetSource,
+  name: string,
+  cache?: AssetCache,
+): Promise<ImageBitmap> {
   return loadImage(source, `/assets/minecraft/textures/${normalizeName(name)}.png`, cache);
 }

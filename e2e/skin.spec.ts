@@ -3,7 +3,9 @@ import { test, expect } from "@playwright/test";
 
 test("skin example renders without errors", async ({ page }) => {
   const errors: string[] = [];
-  page.on("console", (msg) => { if (msg.type() === "error") errors.push(msg.text()); });
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
   await page.goto("/#skin");
   const example = page.getByTestId("example-skin");
   await expect(example.locator("canvas")).toBeVisible();

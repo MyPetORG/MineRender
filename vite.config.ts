@@ -7,10 +7,7 @@ export default defineConfig({
       entry: {
         index: resolve(__dirname, "src/index.ts"),
         "skin/index": resolve(__dirname, "src/renderers/skin/index.ts"),
-        "model/index": resolve(__dirname, "src/renderers/model/index.ts"),
-        "entity/index": resolve(__dirname, "src/renderers/entity/index.ts"),
-        "gui/index": resolve(__dirname, "src/renderers/gui/index.ts"),
-        "combined/index": resolve(__dirname, "src/renderers/combined/index.ts"),
+        // model/entity/gui/combined entries are added by their respective plans (2-4) as each renderer lands
       },
       formats: ["es"],
     },

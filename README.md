@@ -1,11 +1,11 @@
-[![Build Status](https://travis-ci.org/InventivetalentDev/MineRender.svg?branch=master)](https://travis-ci.org/InventivetalentDev/MineRender) 
-[![Documentation Coverage](https://docs.minerender.org/badge.svg)](https://docs.minerender.org)
+# MineRender v2
 
+Interactive 3D/2D Minecraft renders. TypeScript, ESM, Three.js peer dependency.
 
-![MineRender](https://minerender.org/img/minerender-x128.png)
+```ts
+import { SkinRender } from "minerender/skin";
+const r = new SkinRender({ slim: false }, document.querySelector("#app"));
+await r.render("/path/to/skin.png");
+```
 
-# MineRender
-## Quick, Easy, Interactive 3D/2D Renders of Minecraft
-
-
-[MineRender.org](https://minerender.org/)
+See the live examples in `site/` (`npm run dev`).
