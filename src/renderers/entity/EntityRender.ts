@@ -52,7 +52,12 @@ export class EntityRender extends Render {
           node.geometry?.dispose();
           const mat = node.material as THREE.Material | THREE.Material[] | undefined;
           const mats = Array.isArray(mat) ? mat : mat ? [mat] : [];
-          for (const m of mats) m.dispose();
+          for (const m of mats) {
+            // EntityRender creates a fresh THREE.Texture per render — must free it to avoid GPU leaks.
+            const mm = m as THREE.MeshBasicMaterial;
+            if (mm.map) mm.map.dispose();
+            m.dispose();
+          }
         }
       });
     }
