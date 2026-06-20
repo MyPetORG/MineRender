@@ -27,6 +27,9 @@ class FakeChild extends Render {
   get theRenderer() {
     return this.renderer;
   }
+  get theCamera() {
+    return this.camera;
+  }
 }
 
 /**
@@ -39,6 +42,35 @@ class TestCombined extends CombinedRender {
   }
   get theScene() {
     return this.scene;
+  }
+}
+
+/**
+ * NoGLCombined stubs out initScene() so init() can run in jsdom without a real WebGL
+ * context. It installs a fake camera + renderer so attachTo() copies valid references
+ * into children. Exposes helpers to inspect the shared scene and renderer/camera.
+ */
+class NoGLCombined extends CombinedRender {
+  protected override initScene(): void {
+    // Skip real WebGL; install minimal stubs so downstream code has non-undefined refs.
+    (this as unknown as { camera: THREE.Camera }).camera = new THREE.PerspectiveCamera();
+    (this as unknown as { renderer: THREE.WebGLRenderer }).renderer = {
+      domElement: {},
+      render: () => {},
+      dispose: () => {},
+    } as unknown as THREE.WebGLRenderer;
+  }
+  get theScene() {
+    return this.scene;
+  }
+  get theRenderer() {
+    return this.renderer;
+  }
+  get theCamera() {
+    return (this as unknown as { camera: THREE.Camera }).camera;
+  }
+  get ambientLightCount(): number {
+    return this.scene.children.filter((c) => c instanceof THREE.AmbientLight).length;
   }
 }
 
@@ -125,12 +157,33 @@ describe("CombinedRender", () => {
     expect(disposed).toBe(false);
   });
 
-  it("shared ambient light is present in scene after init()", () => {
-    // We cannot call init() in jsdom (no WebGL), but we can verify attachAll + light separately
-    // by constructing a TestCombined and manually adding the light as init() does.
-    const combined = new TestCombined();
-    combined.theScene.add(new THREE.AmbientLight(0xffffff, 1));
-    const lights = combined.theScene.children.filter((c) => c instanceof THREE.AmbientLight);
-    expect(lights.length).toBe(1);
+  it("init() adds exactly one ambient light to the shared scene", () => {
+    // NoGLCombined stubs initScene() so init() runs in jsdom without a real WebGL context.
+    // The assertion fails if CombinedRender.init() stops adding the light (non-tautological).
+    const combined = new NoGLCombined();
+    expect(combined.ambientLightCount).toBe(0); // nothing added yet
+    combined.init([]);
+    expect(combined.ambientLightCount).toBe(1);
+  });
+
+  it("init() shares renderer + camera references with each attached child (identity)", () => {
+    // After init(), every child must hold the exact same renderer and camera objects as the
+    // combined render — not copies, not equivalent values, the SAME reference.
+    const combined = new NoGLCombined();
+    const a = new FakeChild("skin");
+    const b = new FakeChild("model");
+    combined.init([a, b]);
+
+    expect(a.theRenderer).toBe(combined.theRenderer);
+    expect(b.theRenderer).toBe(combined.theRenderer);
+    expect(a.theCamera).toBe(combined.theCamera);
+    expect(b.theCamera).toBe(combined.theCamera);
+  });
+
+  it("render() before init() throws with a clear error message", () => {
+    const combined = new CombinedRender();
+    expect(() => combined.render()).toThrowError(
+      "CombinedRender: call init(renders) before render()",
+    );
   });
 });

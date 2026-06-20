@@ -76,8 +76,10 @@ export class CombinedRender extends Render {
   /**
    * Start the shared render loop. Call after init().
    * Children skip their own start() when attached; one loop drives everything.
+   * Throws if called before init() (renderer is undefined until initScene() runs).
    */
   render(): void {
+    if (!this.renderer) throw new Error("CombinedRender: call init(renders) before render()");
     this.start();
   }
 
