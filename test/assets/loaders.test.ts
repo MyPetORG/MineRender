@@ -27,4 +27,20 @@ describe("loadJson", () => {
     await Promise.all([loadJson(source, "/y.json", cache), loadJson(source, "/y.json", cache)]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("throws AssetLoadError with undefined status on a network error", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    const err = await loadJson(source, "/x.json").catch((e) => e);
+    expect(err).toBeInstanceOf(AssetLoadError);
+    expect((err as AssetLoadError).status).toBeUndefined();
+    expect((err as AssetLoadError).url).toBe("https://assets.mcasset.cloud/1.20/x.json");
+  });
+
+  it("sets url and status on an HTTP error", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 404 })));
+    const err = await loadJson(source, "/missing.json").catch((e) => e);
+    expect(err).toBeInstanceOf(AssetLoadError);
+    expect((err as AssetLoadError).status).toBe(404);
+    expect((err as AssetLoadError).url).toBe("https://assets.mcasset.cloud/1.20/missing.json");
+  });
 });
