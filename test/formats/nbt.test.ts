@@ -122,7 +122,7 @@ describe("schematicToModels", () => {
     const placements = schematicToModels(root, {
       blocks: {
         // out-of-order props prove the variant gets re-sorted
-        "5:0": "minecraft:oak_log[axis=y,foo=bar]",
+        "5:0": "minecraft:oak_log[foo=bar,axis=y]",
         "0:0": "minecraft:air",
       },
     });

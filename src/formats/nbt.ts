@@ -84,6 +84,7 @@ export function structureToModels(root: NbtRoot): BlockPlacement[] {
 
   for (const block of blocks) {
     const entry = palette[num(block.state)] as Record<string, unknown>;
+    if (!entry) continue;
     const name = entry.Name as string;
     if (name === "minecraft:air") {
       continue;
