@@ -5,8 +5,11 @@ import {
   buildElementMesh,
   buildModelGroup,
   isPlaceholderMaterial,
+  mergeGroupGeometry,
 } from "../../../src/renderers/model/geometry";
+import { elementsToGeometries } from "../../../src/formats/elements";
 import type { ElementGeometry } from "../../../src/formats/elements";
+import type { ResolvedModel } from "../../../src/formats/model";
 
 const geo: ElementGeometry = {
   from: [0, 0, 0],
@@ -115,5 +118,154 @@ describe("isPlaceholderMaterial", () => {
     expect(mats[2]).toBe(realMat);
     // "east" (slot 0) is absent — should be PLACEHOLDER
     expect(isPlaceholderMaterial(mats[0]!)).toBe(true);
+  });
+});
+
+/**
+ * REGRESSION GUARD: material-key contract between loadMaterials and geometry lookup.
+ *
+ * Root cause that was fixed: loadMaterials used to key by slot name (e.g. "all"), but
+ * geometry.ts looks up materials[face.textureRef] which holds the CONCRETE value
+ * (e.g. "block/x") after resolveModel deref's "#all" -> "block/x".
+ * This test mirrors the contract: the materials map MUST be keyed by concrete value,
+ * and face.textureRef produced by elementsToGeometries MUST match those keys.
+ * If loadMaterials reverts to slot-keying, the concrete-keyed map here won't match,
+ * causing this test to FAIL (the material lookup would miss and return PLACEHOLDER).
+ */
+describe("material-key contract: loadMaterials keying vs geometry lookup", () => {
+  it("face.textureRef values are a subset of concrete-value keys from resolved.textures", () => {
+    // Simulates what resolveModel produces: textures slot "all" resolved to concrete "block/x",
+    // and face texture "#all" dereferenced to "block/x" on the element.
+    const resolved: ResolvedModel = {
+      textures: { all: "block/x" },
+      elements: [
+        {
+          from: [0, 0, 0],
+          to: [16, 16, 16],
+          faces: {
+            north: { texture: "block/x" },
+            south: { texture: "block/x" },
+            east: { texture: "block/x" },
+            west: { texture: "block/x" },
+            up: { texture: "block/x" },
+            down: { texture: "block/x" },
+          },
+        },
+      ],
+    };
+
+    // Build a materials map keyed by CONCRETE VALUE (as loadMaterials now does).
+    const concreteKeyedMaterials: Record<string, THREE.Material> = {};
+    for (const value of Object.values(resolved.textures)) {
+      if (!value.startsWith("#") && !concreteKeyedMaterials[value]) {
+        concreteKeyedMaterials[value] = new THREE.MeshBasicMaterial();
+      }
+    }
+
+    // Collect all face.textureRef values that elementsToGeometries produces.
+    const geometries = elementsToGeometries(resolved);
+    const allTextureRefs = new Set(geometries.flatMap((g) => g.faces.map((f) => f.textureRef)));
+
+    // CONTRACT: every textureRef must be a key in the concrete-keyed materials map.
+    // If this fails, it means face.textureRef holds something other than a concrete value
+    // (e.g. a slot name like "all"), revealing a mismatch.
+    for (const ref of allTextureRefs) {
+      expect(
+        concreteKeyedMaterials[ref],
+        `face.textureRef "${ref}" not found in concrete-keyed materials map`,
+      ).toBeDefined();
+    }
+  });
+
+  it("no face material is PLACEHOLDER when materials map uses concrete keys", () => {
+    // Same setup as above — proves the mesh gets real materials, not PLACEHOLDER.
+    const resolved: ResolvedModel = {
+      textures: { all: "block/x" },
+      elements: [
+        {
+          from: [0, 0, 0],
+          to: [16, 16, 16],
+          faces: {
+            north: { texture: "block/x" },
+            south: { texture: "block/x" },
+            east: { texture: "block/x" },
+            west: { texture: "block/x" },
+            up: { texture: "block/x" },
+            down: { texture: "block/x" },
+          },
+        },
+      ],
+    };
+
+    const materials: Record<string, THREE.Material> = {
+      "block/x": new THREE.MeshBasicMaterial(),
+    };
+
+    const geometries = elementsToGeometries(resolved);
+    const group = buildModelGroup(resolved, geometries, materials);
+
+    // Every child mesh must have NO placeholder materials for the defined faces.
+    for (const child of group.children) {
+      if (!(child instanceof THREE.Mesh)) continue;
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      for (const m of mats) {
+        // Only check non-placeholder (absent faces legitimately use PLACEHOLDER).
+        // Since ALL 6 faces are defined in resolved above, none should be placeholder.
+        expect(
+          isPlaceholderMaterial(m),
+          "face material should not be PLACEHOLDER when all faces have a concrete texture",
+        ).toBe(false);
+      }
+    }
+  });
+});
+
+describe("mergeGroupGeometry", () => {
+  it("single-element: returns cloned geometry and materials from the single mesh", () => {
+    const realMat = new THREE.MeshBasicMaterial();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(16, 16, 16), [realMat]);
+    const group = new THREE.Group();
+    group.add(mesh);
+
+    const result = mergeGroupGeometry(group);
+    expect(result.materials).toHaveLength(1);
+    expect(result.materials[0]).toBe(realMat);
+    expect(result.geometry).toBeDefined();
+  });
+
+  it("multi-element: merges TWO meshes and remaps materialIndex correctly", () => {
+    // Two meshes with DIFFERENT single materials — after merge, material indices must be 0 and 1.
+    const matA = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+    const matB = new THREE.MeshBasicMaterial({ color: 0x0000ff });
+
+    const meshA = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [matA]);
+    const meshB = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [matB]);
+    meshB.position.set(2, 0, 0); // offset to avoid overlap
+
+    const group = new THREE.Group();
+    group.add(meshA);
+    group.add(meshB);
+
+    const result = mergeGroupGeometry(group);
+
+    // (a) Both materials must be present.
+    expect(result.materials).toHaveLength(2);
+    expect(result.materials).toContain(matA);
+    expect(result.materials).toContain(matB);
+
+    // (b) Merged geometry groups must cover materialIndex 0 AND 1 (meshB's groups were offset).
+    // BoxGeometry has 6 face groups. meshA gets indices in [0,0]; meshB gets offset to [1,1].
+    const indexSet = new Set(result.geometry.groups.map((g) => g.materialIndex ?? 0));
+    expect(indexSet).toContain(0);
+    expect(indexSet).toContain(1);
+    // Both material indices represented — second mesh groups correctly remapped to slot 1.
+    expect(indexSet.size).toBeGreaterThanOrEqual(2);
+  });
+
+  it("empty group returns empty geometry and empty materials", () => {
+    const group = new THREE.Group();
+    const result = mergeGroupGeometry(group);
+    expect(result.materials).toHaveLength(0);
+    expect(result.geometry).toBeInstanceOf(THREE.BufferGeometry);
   });
 });

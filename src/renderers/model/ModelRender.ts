@@ -1,6 +1,5 @@
 // src/renderers/model/ModelRender.ts
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Render } from "../../core/Render";
 import type { RenderOptions, RenderType, DeepPartial } from "../../core/types";
 import { McAssetCloudSource, normalizeName, type AssetSource } from "../../assets/source";
@@ -13,7 +12,7 @@ import {
   type ModelWorkerClient,
   type DistributiveOmit,
 } from "../../workers/client";
-import { buildModelGroup, isPlaceholderMaterial } from "./geometry";
+import { buildModelGroup, isPlaceholderMaterial, mergeGroupGeometry } from "./geometry";
 import {
   buildInstancedMesh,
   modelCacheKey,
@@ -134,6 +133,8 @@ export class ModelRender extends Render {
     this.start();
   }
 
+  // NOTE: blockstate-variant resolution is not yet implemented — the NBT layer computes a variant
+  // string but ModelRender currently resolves by model name only (variant dropped). Deferred.
   private async resolveModelFor(input: ModelInput): Promise<ResolvedModel> {
     const path = `${input.type}/${input.model}`;
     // Preload the full parent chain so the worker can resolve without I/O.
@@ -158,15 +159,20 @@ export class ModelRender extends Render {
   }
 
   private async loadMaterials(resolved: ResolvedModel): Promise<Record<string, THREE.Material>> {
+    // KEY CONTRACT: materials are keyed by the CONCRETE texture value (e.g. "block/stone"),
+    // NOT the slot name (e.g. "all"). This matches face.textureRef in geometry.ts, which holds
+    // the concrete value after resolveModel has dereferenced "#all" -> "block/stone".
+    // Deduplicate so each concrete texture path loads only once.
     const materials: Record<string, THREE.Material> = {};
-    for (const [key, value] of Object.entries(resolved.textures)) {
-      if (value.startsWith("#")) continue; // unresolved ref; resolveModel already deref'd faces
+    for (const value of Object.values(resolved.textures)) {
+      if (value.startsWith("#")) continue; // unresolved slot ref; faces use concrete values
+      if (materials[value]) continue; // dedup: same concrete texture path
       const image = await loadTextureImage(this.source, value, this.cache);
       const texture = new THREE.Texture(image as unknown as HTMLImageElement);
       texture.magFilter = THREE.NearestFilter;
       texture.minFilter = THREE.NearestFilter;
       texture.needsUpdate = true;
-      materials[key] = new THREE.MeshBasicMaterial({
+      materials[value] = new THREE.MeshBasicMaterial({
         map: texture,
         transparent: true,
         alphaTest: 0.5,
@@ -184,83 +190,4 @@ export class ModelRender extends Render {
     this.client.dispose();
     super.dispose();
   }
-}
-
-interface MergedGeometry {
-  geometry: THREE.BufferGeometry;
-  materials: THREE.Material[];
-}
-
-/**
- * Merge a group of element meshes into a single geometry + material array.
- * Single-element path reuses the geometry directly (common block case).
- * Multi-element path uses BufferGeometryUtils.mergeGeometries with useGroups=true
- * to preserve per-element material groups (port of v1 mergeCubeMeshes).
- *
- * Placeholder materials are intentionally preserved in the array (not disposed);
- * callers must use isPlaceholderMaterial() checks in dispose paths.
- */
-function mergeGroupGeometry(group: THREE.Group): MergedGeometry {
-  const meshes = group.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh);
-
-  if (meshes.length === 0) {
-    // Return an empty geometry if there are no meshes.
-    return { geometry: new THREE.BufferGeometry(), materials: [] };
-  }
-
-  if (meshes.length === 1) {
-    // meshes.length === 1 guarantees meshes[0] is defined; non-null assertion is safe here.
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    const mesh = meshes[0]!;
-    mesh.updateMatrix();
-    const geo = mesh.geometry.clone();
-    geo.applyMatrix4(mesh.matrix);
-    // Account for the group's own position offset (e.g. center -8,-8,-8).
-    if (group.position.lengthSq() > 0) {
-      geo.translate(group.position.x, group.position.y, group.position.z);
-    }
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    return { geometry: geo, materials: mats };
-  }
-
-  // Multi-element: collect per-mesh cloned geometries and build a unified material array.
-  // Each BoxGeometry has 6 face groups; we preserve them with useGroups=true so the
-  // InstancedMesh can index into the combined material array correctly.
-  const geoList: THREE.BufferGeometry[] = [];
-  const allMaterials: THREE.Material[] = [];
-
-  for (const mesh of meshes) {
-    mesh.updateMatrix();
-    const geo = mesh.geometry.clone();
-    geo.applyMatrix4(mesh.matrix);
-
-    // Remap this mesh's material groups to the global material array offset.
-    const meshMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-    const offset = allMaterials.length;
-
-    // Shift material group indices by the current offset.
-    for (const group of geo.groups) {
-      group.materialIndex = (group.materialIndex ?? 0) + offset;
-    }
-
-    allMaterials.push(...meshMats);
-    geoList.push(geo);
-  }
-
-  // Apply the group's position offset to each geometry before merging.
-  if (group.position.lengthSq() > 0) {
-    const { x, y, z } = group.position;
-    for (const g of geoList) {
-      g.translate(x, y, z);
-    }
-  }
-
-  const merged = mergeGeometries(geoList, /* useGroups */ true);
-  if (!merged) {
-    // Fallback: return the first element if merge fails (geoList is non-empty here).
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    return { geometry: geoList[0]!, materials: allMaterials };
-  }
-
-  return { geometry: merged, materials: allMaterials };
 }

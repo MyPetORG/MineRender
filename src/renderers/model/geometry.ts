@@ -1,5 +1,6 @@
 // src/renderers/model/geometry.ts
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { ResolvedModel } from "../../formats/model";
 import type { ElementGeometry, FaceDir } from "../../formats/elements";
 import { scaleUv } from "../../formats/uv";
@@ -88,4 +89,83 @@ export function buildModelGroup(
   // v1 centers the 16³ model space on the origin.
   group.position.set(-8, -8, -8);
   return group;
+}
+
+export interface MergedGeometry {
+  geometry: THREE.BufferGeometry;
+  materials: THREE.Material[];
+}
+
+/**
+ * Merge a group of element meshes into a single geometry + material array.
+ * Single-element path reuses the geometry directly (common block case).
+ * Multi-element path uses BufferGeometryUtils.mergeGeometries with useGroups=true
+ * to preserve per-element material groups (port of v1 mergeCubeMeshes).
+ *
+ * Placeholder materials are intentionally preserved in the array (not disposed);
+ * callers must use isPlaceholderMaterial() checks in dispose paths.
+ */
+export function mergeGroupGeometry(group: THREE.Group): MergedGeometry {
+  const meshes = group.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh);
+
+  if (meshes.length === 0) {
+    // Return an empty geometry if there are no meshes.
+    return { geometry: new THREE.BufferGeometry(), materials: [] };
+  }
+
+  if (meshes.length === 1) {
+    // meshes.length === 1 guarantees meshes[0] is defined; non-null assertion is safe here.
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    const mesh = meshes[0]!;
+    mesh.updateMatrix();
+    const geo = mesh.geometry.clone();
+    geo.applyMatrix4(mesh.matrix);
+    // Account for the group's own position offset (e.g. center -8,-8,-8).
+    if (group.position.lengthSq() > 0) {
+      geo.translate(group.position.x, group.position.y, group.position.z);
+    }
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    return { geometry: geo, materials: mats };
+  }
+
+  // Multi-element: collect per-mesh cloned geometries and build a unified material array.
+  // Each BoxGeometry has 6 face groups; we preserve them with useGroups=true so the
+  // InstancedMesh can index into the combined material array correctly.
+  const geoList: THREE.BufferGeometry[] = [];
+  const allMaterials: THREE.Material[] = [];
+
+  for (const mesh of meshes) {
+    mesh.updateMatrix();
+    const geo = mesh.geometry.clone();
+    geo.applyMatrix4(mesh.matrix);
+
+    // Remap this mesh's material groups to the global material array offset.
+    const meshMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    const offset = allMaterials.length;
+
+    // Shift material group indices by the current offset.
+    for (const grp of geo.groups) {
+      grp.materialIndex = (grp.materialIndex ?? 0) + offset;
+    }
+
+    allMaterials.push(...meshMats);
+    geoList.push(geo);
+  }
+
+  // Apply the group's position offset to each geometry before merging.
+  if (group.position.lengthSq() > 0) {
+    const { x, y, z } = group.position;
+    for (const g of geoList) {
+      g.translate(x, y, z);
+    }
+  }
+
+  const merged = mergeGeometries(geoList, /* useGroups */ true);
+  if (!merged) {
+    // Fallback: return the first element if merge fails (geoList is non-empty here).
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    return { geometry: geoList[0]!, materials: allMaterials };
+  }
+
+  return { geometry: merged, materials: allMaterials };
 }
