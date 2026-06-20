@@ -8,5 +8,7 @@ export type { ModelRenderOptions, ModelInput } from "./renderers/model/index";
 export { EntityRender } from "./renderers/entity/index";
 export type { EntityRenderOptions, EntityInput } from "./renderers/entity/index";
 export type { AssetSource } from "./assets/source";
+export { GuiRender } from "./renderers/gui/index";
+export type { GuiRenderOptions, GuiLayer } from "./renderers/gui/index";
 export { parseNbt, structureToModels, schematicToModels } from "./formats/nbt";
 export type { BlockPlacement, NbtRoot } from "./formats/nbt";
