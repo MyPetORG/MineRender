@@ -25,6 +25,8 @@ export interface PlanedLayer {
 export interface GuiLayout {
   planes: PlanedLayer[];
   groupOffset: Vec2;
+  /** Maximum layout height across all layers (used to compute the camera FOV). */
+  height: number;
   cameraDistance: number;
 }
 
@@ -81,6 +83,7 @@ export function layoutGui(layers: GuiLayer[], imageSizes: Vec2[]): GuiLayout {
   return {
     planes,
     groupOffset: [-w / 2, h / 2],
+    height: h,
     cameraDistance: Math.max(w, h),
   };
 }

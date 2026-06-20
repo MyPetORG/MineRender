@@ -13,8 +13,28 @@ export interface GuiRenderOptions extends DeepPartial<RenderOptions> {
   showOutlines?: boolean;
 }
 
-export function normalizeLayer(layer: GuiLayer | string): GuiLayer {
+/** Internal helper: normalize a layer shorthand (string) to a full GuiLayer descriptor. */
+function normalizeLayer(layer: GuiLayer | string): GuiLayer {
   return typeof layer === "string" ? { texture: layer } : layer;
+}
+
+/**
+ * Pure function: compute the source rectangle for a UV crop.
+ * Extracted so it can be unit-tested without a DOM or canvas.
+ *
+ * @param uv           [x1, y1, x2, y2] pixel rectangle inside the source image.
+ * @param textureScale Scale factor applied to UV coords (v1 behaviour).
+ * @returns            Source-rect params suitable for `drawImage(img, sx, sy, sw, sh, …)`.
+ */
+export function cropRect(
+  uv: [number, number, number, number],
+  textureScale: number,
+): { sx: number; sy: number; sw: number; sh: number } {
+  const sx = uv[0] * textureScale;
+  const sy = uv[1] * textureScale;
+  const sw = (uv[2] - uv[0]) * textureScale;
+  const sh = (uv[3] - uv[1]) * textureScale;
+  return { sx, sy, sw, sh };
 }
 
 /**
@@ -31,15 +51,14 @@ export function cropToCanvas(
   uv: [number, number, number, number],
 ): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
-  const cropW = uv[2] - uv[0];
-  const cropH = uv[3] - uv[1];
+  const { sx, sy, sw, sh } = cropRect(uv, 1);
   const canvas = document.createElement("canvas");
-  canvas.width = cropW;
-  canvas.height = cropH;
+  canvas.width = sw;
+  canvas.height = sh;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   // drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh)
-  ctx.drawImage(image as CanvasImageSource, uv[0], uv[1], cropW, cropH, 0, 0, cropW, cropH);
+  ctx.drawImage(image as CanvasImageSource, sx, sy, sw, sh, 0, 0, sw, sh);
   return canvas;
 }
 
@@ -69,6 +88,7 @@ export class GuiRender extends Render {
   private readonly source: AssetSource;
   private readonly cache = new AssetCache();
   private readonly showOutlines: boolean;
+  private initialized = false;
 
   constructor(options: GuiRenderOptions = {}, element?: HTMLElement) {
     super(
@@ -83,6 +103,26 @@ export class GuiRender extends Render {
     this.showOutlines = options.showOutlines ?? false;
   }
 
+  /** Remove and free only this renderer's GUI objects; preserves camera/renderer. */
+  private disposeGuiMeshes(): void {
+    for (const child of [...this.scene.children]) {
+      if (child.userData.renderType !== "gui") continue;
+      this.scene.remove(child);
+      child.traverse((node) => {
+        if (node instanceof THREE.Mesh) {
+          node.geometry?.dispose();
+          const mat = node.material as THREE.MeshBasicMaterial | THREE.MeshBasicMaterial[];
+          const mats = Array.isArray(mat) ? mat : [mat];
+          for (const m of mats) {
+            // GUI uses CanvasTexture maps — must free them to avoid GPU leaks.
+            if (m.map) m.map.dispose();
+            m.dispose();
+          }
+        }
+      });
+    }
+  }
+
   /**
    * Render a list of GUI layers. Idempotent: calling again clears prior gui-tagged meshes
    * and re-renders with the new layers.
@@ -90,13 +130,14 @@ export class GuiRender extends Render {
    * @param layers Array of GuiLayer descriptors or texture-name strings.
    */
   async render(layers: Array<GuiLayer | string>): Promise<void> {
-    // Idempotent: clear prior gui-tagged objects (leaves camera/renderer intact on re-renders).
-    if (this.scene.children.length > 0) {
-      this.clearScene(true);
+    // First render: build camera + WebGLRenderer. Subsequent calls reuse the existing
+    // renderer/canvas and only swap the GUI meshes, avoiding WebGLRenderer re-creation.
+    if (!this.initialized) {
+      this.initScene();
+      this.initialized = true;
+    } else {
+      this.disposeGuiMeshes();
     }
-
-    // First render: build camera + WebGLRenderer.
-    this.initScene();
 
     const normalized = layers.map(normalizeLayer);
 
@@ -173,38 +214,21 @@ export class GuiRender extends Render {
     group.position.set(layout.groupOffset[0], layout.groupOffset[1], 0);
     this.addToScene(group);
 
-    this.camera.position.set(0, 0, Math.max(layout.cameraDistance, 1));
+    const cameraDistance = Math.max(layout.cameraDistance, 1);
+    this.camera.position.set(0, 0, cameraDistance);
     if (this.camera instanceof THREE.PerspectiveCamera) {
-      this.camera.fov =
-        2 * Math.atan(layout.cameraDistance / (2 * layout.cameraDistance)) * (180 / Math.PI);
+      // Frame the full layout height: FOV = 2·atan(layoutHeight / (2·cameraDistance)).
+      // Using layout.height (the tallest layout extent) keeps the GUI correctly framed
+      // regardless of aspect ratio, unlike the prior constant-0.5 formula.
+      this.camera.fov = 2 * Math.atan(layout.height / (2 * cameraDistance)) * (180 / Math.PI);
       this.camera.updateProjectionMatrix();
     }
 
     this.start();
   }
 
-  dispose(): void {
-    // Free GUI mesh geometries and materials.
-    for (const child of this.scene.children) {
-      if (child.userData.renderType === this.renderType) {
-        child.traverse((obj) => {
-          if (obj instanceof THREE.Mesh) {
-            obj.geometry.dispose();
-            if (Array.isArray(obj.material)) {
-              obj.material.forEach((m) => {
-                if ((m as THREE.MeshBasicMaterial).map)
-                  (m as THREE.MeshBasicMaterial).map!.dispose();
-                m.dispose();
-              });
-            } else {
-              const m = obj.material as THREE.MeshBasicMaterial;
-              if (m.map) m.map.dispose();
-              m.dispose();
-            }
-          }
-        });
-      }
-    }
+  override dispose(): void {
+    this.disposeGuiMeshes();
     super.dispose();
   }
 }
