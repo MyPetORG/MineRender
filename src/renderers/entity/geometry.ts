@@ -44,10 +44,10 @@ export function applyEntityUv(
     }
 
     // v1: tx = x * scale, ty = h - y * scale, then divide by texture size.
-    let tx1 = (box[0] * textureScale) / w;
-    let ty1 = (h - box[1] * textureScale) / h;
-    let tx2 = (box[2] * textureScale) / w;
-    let ty2 = (h - box[3] * textureScale) / h;
+    const tx1 = (box[0] * textureScale) / w;
+    const ty1 = (h - box[1] * textureScale) / h;
+    const tx2 = (box[2] * textureScale) / w;
+    const ty2 = (h - box[3] * textureScale) / h;
 
     let flipY = false;
     let flipX = false;
