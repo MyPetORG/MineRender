@@ -1,9 +1,71 @@
-// Minimal ModelJson interface — Task 7 will expand this file with
-// ModelElement, ModelFace, ResolvedModel, ModelLoader, and resolveModel.
-// Do not add fields here; Task 7 owns the canonical definition.
+export interface ModelFace {
+  texture: string;
+  uv?: [number, number, number, number];
+  cullface?: string;
+  rotation?: number;
+}
+export interface ElementRotation {
+  origin: [number, number, number];
+  axis: "x" | "y" | "z";
+  angle: number;
+}
+export interface ModelElement {
+  from: [number, number, number];
+  to: [number, number, number];
+  faces: Record<string, ModelFace>;
+  rotation?: ElementRotation;
+}
 export interface ModelJson {
   parent?: string;
   textures?: Record<string, string>;
-  elements?: unknown[];
+  elements?: ModelElement[];
   ambientocclusion?: boolean;
+}
+export interface ResolvedModel {
+  textures: Record<string, string>;
+  elements: ModelElement[];
+}
+export type ModelLoader = (name: string) => Promise<ModelJson>;
+
+/** Follow a `#ref` through the texture map until it lands on a concrete name. */
+function deref(value: string, textures: Record<string, string>): string {
+  let cur = value;
+  const seen = new Set<string>();
+  while (cur.startsWith("#") && !seen.has(cur)) {
+    seen.add(cur);
+    const next = textures[cur.slice(1)];
+    if (next === undefined) break;
+    cur = next;
+  }
+  return cur;
+}
+
+export async function resolveModel(name: string, load: ModelLoader): Promise<ResolvedModel> {
+  // Walk parent chain root-first so children override.
+  const chain: ModelJson[] = [];
+  let current: string | undefined = name;
+  const visited = new Set<string>();
+  while (current && !visited.has(current)) {
+    visited.add(current);
+    const json = await load(current);
+    chain.unshift(json);
+    current = json.parent;
+  }
+
+  const textures: Record<string, string> = {};
+  let elements: ModelElement[] = [];
+  for (const json of chain) {
+    if (json.textures) Object.assign(textures, json.textures);
+    if (json.elements) elements = json.elements; // nearest-defined wins
+  }
+
+  // Resolve face texture refs against the final texture map.
+  const resolvedElements = elements.map((el) => ({
+    ...el,
+    faces: Object.fromEntries(
+      Object.entries(el.faces).map(([dir, face]) => [dir, { ...face, texture: deref(face.texture, textures) }])
+    ),
+  }));
+
+  return { textures, elements: resolvedElements };
 }
