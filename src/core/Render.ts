@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { DeepPartial, RenderOptions, RenderType } from "./types";
 import { DEFAULT_OPTIONS, mergeOptions } from "./options";
+import { applyControlsOptions } from "./controls";
 
 export abstract class Render {
   readonly options: RenderOptions;
@@ -10,7 +12,7 @@ export abstract class Render {
   protected scene: THREE.Scene = new THREE.Scene();
   protected camera!: THREE.Camera;
   protected renderer?: THREE.WebGLRenderer;
-  protected controls?: { dispose(): void };
+  protected controls?: OrbitControls;
 
   /** True once attachTo() has pointed this render at another render's scene/camera/renderer. */
   protected attached = false;
@@ -67,6 +69,10 @@ export abstract class Render {
 
     if (this.options.showAxes) this.scene.add(new THREE.AxesHelper(16));
     if (this.options.showGrid) this.scene.add(new THREE.GridHelper(32, 32));
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.target.set(...camera.target);
+    applyControlsOptions(this.controls, this.options.controls);
   }
 
   protected addToScene(obj: THREE.Object3D): void {
@@ -88,6 +94,7 @@ export abstract class Render {
     const loop = () => {
       if (!this.running) return;
       this.frameHandle = requestAnimationFrame(loop);
+      this.controls?.update();
       if (this.renderer) this.renderer.render(this.scene, this.camera);
     };
     loop();

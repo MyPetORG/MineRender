@@ -14,6 +14,6 @@ export default defineConfig({
       },
       formats: ["es"],
     },
-    rollupOptions: { external: ["three"] },
+    rollupOptions: { external: [/^three(\/.*)?$/] },
   },
 });
