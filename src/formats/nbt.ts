@@ -62,6 +62,11 @@ function num(value: unknown): number {
  * (multiple palettes) is present, the first palette is used.
  */
 export function structureToModels(root: NbtRoot): BlockPlacement[] {
+  // A well-formed structure root is a plain compound (object with no `type` tag).
+  // Reject prismarine-nbt-style { type, value } wrappers or non-compound roots.
+  if (typeof root.type === "string") {
+    throw new Error(`Expected compound NBT root, got tag type "${root.type}"`);
+  }
   if (
     !("blocks" in root) ||
     !("palette" in root || "palettes" in root)
