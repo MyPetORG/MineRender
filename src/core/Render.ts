@@ -38,7 +38,7 @@ export abstract class Render {
     this.camera.position.set(camera.x, camera.y, camera.z);
     this.camera.lookAt(new THREE.Vector3(...camera.target));
 
-    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     this.renderer.setSize(width, height);
     this.element.appendChild(this.renderer.domElement);
 
