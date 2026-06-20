@@ -221,14 +221,19 @@ export class GuiRender extends Render {
     group.position.set(layout.groupOffset[0], layout.groupOffset[1], 0);
     this.addToScene(group);
 
-    const cameraDistance = Math.max(layout.cameraDistance, 1);
-    this.camera.position.set(0, 0, cameraDistance);
-    if (this.camera instanceof THREE.PerspectiveCamera) {
-      // Frame the full layout height: FOV = 2·atan(layoutHeight / (2·cameraDistance)).
-      // Using layout.height (the tallest layout extent) keeps the GUI correctly framed
-      // regardless of aspect ratio, unlike the prior constant-0.5 formula.
-      this.camera.fov = 2 * Math.atan(layout.height / (2 * cameraDistance)) * (180 / Math.PI);
-      this.camera.updateProjectionMatrix();
+    // When attached to a CombinedRender, do NOT mutate the shared camera — GUI framing
+    // would clobber the shared 3D camera used by skin/model/entity children.
+    // (CombinedRender is intended for 3D renderers; GUI-in-combined is degenerate.)
+    if (!this.attached) {
+      const cameraDistance = Math.max(layout.cameraDistance, 1);
+      this.camera.position.set(0, 0, cameraDistance);
+      if (this.camera instanceof THREE.PerspectiveCamera) {
+        // Frame the full layout height: FOV = 2·atan(layoutHeight / (2·cameraDistance)).
+        // Using layout.height (the tallest layout extent) keeps the GUI correctly framed
+        // regardless of aspect ratio, unlike the prior constant-0.5 formula.
+        this.camera.fov = 2 * Math.atan(layout.height / (2 * cameraDistance)) * (180 / Math.PI);
+        this.camera.updateProjectionMatrix();
+      }
     }
 
     if (!this.attached) this.start();

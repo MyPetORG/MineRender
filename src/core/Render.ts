@@ -114,7 +114,12 @@ export abstract class Render {
   dispose(): void {
     this.stop();
     this.controls?.dispose();
-    this.renderer?.dispose();
-    this.renderer?.domElement.remove();
+    // An attached child shares the host's renderer — do NOT dispose or remove it here
+    // (that would kill the shared renderer for all siblings). The host (CombinedRender)
+    // disposes the renderer once in its own dispose(), where attached=false.
+    if (!this.attached) {
+      this.renderer?.dispose();
+      this.renderer?.domElement.remove();
+    }
   }
 }
