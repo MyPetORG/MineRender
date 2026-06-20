@@ -1,3 +1,4 @@
+// TODO: UvBox has no flipY; v1 bottom faces used flipY — extend UvBox + apply here when face-accurate UVs are needed
 export interface UvBox { x: number; y: number; w: number; h: number; flipX?: boolean; }
 export interface FacePositions {
   left: UvBox; right: UvBox; top: UvBox; bottom: UvBox; front: UvBox; back: UvBox;

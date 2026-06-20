@@ -1,0 +1,42 @@
+// src/renderers/skin/geometry.ts
+import * as THREE from "three";
+import { SKIN_PARTS } from "../../formats/skinLayout";
+import { SKIN_POSITIONS, scaleUv, type FacePositions, type UvBox } from "../../formats/uv";
+
+const FACE_ORDER: Array<keyof FacePositions> = ["right", "left", "top", "bottom", "front", "back"];
+const TEX = 64;
+
+function applyUv(geometry: THREE.BoxGeometry, faces: FacePositions): void {
+  const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
+  // BoxGeometry groups its 6 faces in the order +x,-x,+y,-y,+z,-z = right,left,top,bottom,front,back.
+  // NOTE: per-face flipX/flipY from UvBox are not yet applied here — UV corners use a fixed pattern.
+  // TODO: UvBox has no flipY; v1 bottom faces used flipY — extend UvBox + apply here when face-accurate UVs are needed.
+  FACE_ORDER.forEach((faceName, faceIndex) => {
+    const box: UvBox = faces[faceName];
+    const [u0, v0, u1, v1] = scaleUv(box, TEX, TEX);
+    const base = faceIndex * 4;
+    // Two triangles share 4 verts per face in BoxGeometry's uv layout.
+    uv.setXY(base + 0, u0, 1 - v0);
+    uv.setXY(base + 1, u1, 1 - v0);
+    uv.setXY(base + 2, u0, 1 - v1);
+    uv.setXY(base + 3, u1, 1 - v1);
+  });
+  uv.needsUpdate = true;
+}
+
+export function buildSkinGeometry(slim: boolean): THREE.Group {
+  const group = new THREE.Group();
+  for (const part of SKIN_PARTS) {
+    const [w, h, d] = part.size;
+    const armW = slim && (part.name === "leftArm" || part.name === "rightArm") ? 3 : w;
+    const geometry = new THREE.BoxGeometry(armW, h, d);
+    const positions = SKIN_POSITIONS[part.name];
+    applyUv(geometry, positions);
+    const material = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.5 });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = part.name;
+    mesh.position.set(...part.position);
+    group.add(mesh);
+  }
+  return group;
+}
