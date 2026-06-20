@@ -13,13 +13,20 @@ export function applyFaceUv(box: THREE.BoxGeometry, geo: ElementGeometry): void 
   const uvAttr = box.getAttribute("uv") as THREE.BufferAttribute;
   FACE_ORDER.forEach((dir, faceIndex) => {
     const face = geo.faces.find((f) => f.dir === dir);
-    if (!face) return;
+    const base = faceIndex * 4;
+    if (!face) {
+      uvAttr.setXY(base + 0, 0, 0);
+      uvAttr.setXY(base + 1, 0, 0);
+      uvAttr.setXY(base + 2, 0, 0);
+      uvAttr.setXY(base + 3, 0, 0);
+      return;
+    }
     const [u0, v0, u1, v1] = scaleUv(
       { x: face.uv[0], y: face.uv[1], w: face.uv[2] - face.uv[0], h: face.uv[3] - face.uv[1] },
       16,
       16,
     );
-    const base = faceIndex * 4;
+    // TODO: face.rotation (0/90/180/270) is not yet applied — affects logs/some slabs. Follow-up.
     uvAttr.setXY(base + 0, u0, 1 - v0);
     uvAttr.setXY(base + 1, u1, 1 - v0);
     uvAttr.setXY(base + 2, u0, 1 - v1);
@@ -28,7 +35,12 @@ export function applyFaceUv(box: THREE.BoxGeometry, geo: ElementGeometry): void 
   uvAttr.needsUpdate = true;
 }
 
+// Shared singleton — never dispose(); use isPlaceholderMaterial() to skip it.
 const PLACEHOLDER = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 });
+
+export function isPlaceholderMaterial(m: THREE.Material): boolean {
+  return m === PLACEHOLDER;
+}
 
 export function buildElementMesh(
   geo: ElementGeometry,
