@@ -55,6 +55,7 @@ export class ModelRender extends Render {
   private readonly cache = new AssetCache();
   private readonly client: ModelWorkerClient;
   private readonly instances = new ModelInstanceCache();
+  private initialized = false;
 
   constructor(options: ModelRenderOptions = {}, element?: HTMLElement) {
     super(
@@ -67,9 +68,31 @@ export class ModelRender extends Render {
     this.client = createModelClient(this.useWorker);
   }
 
+  /** Remove and free only this renderer's model objects; preserves camera/light/renderer. */
+  private disposeModelMeshes(): void {
+    for (const child of [...this.scene.children]) {
+      if (child.userData.renderType !== "model") continue;
+      this.scene.remove(child);
+      const mesh = child as THREE.InstancedMesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      const mats = Array.isArray(mat) ? mat : mat ? [mat] : [];
+      for (const m of mats) {
+        if (!isPlaceholderMaterial(m)) m.dispose();
+      }
+    }
+    this.instances.clear();
+  }
+
   async render(models: Array<string | ModelInput>): Promise<void> {
-    this.initScene();
-    this.scene.add(new THREE.AmbientLight(0xffffff, 1));
+    if (!this.initialized) {
+      this.initScene();
+      this.initialized = true;
+      // Add ambient light without tagging renderType so it survives re-render clears.
+      this.scene.add(new THREE.AmbientLight(0xffffff, 1));
+    } else {
+      this.disposeModelMeshes();
+    }
 
     const inputs = models.map(normalizeInput);
 
@@ -149,6 +172,7 @@ export class ModelRender extends Render {
   }
 
   override dispose(): void {
+    this.disposeModelMeshes();
     this.client.dispose();
     super.dispose();
   }
@@ -233,5 +257,3 @@ function mergeGroupGeometry(group: THREE.Group): MergedGeometry {
   return { geometry: merged, materials: allMaterials };
 }
 
-// Re-export for convenience in dispose paths.
-export { isPlaceholderMaterial };
