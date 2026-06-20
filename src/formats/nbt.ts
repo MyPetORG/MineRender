@@ -39,10 +39,7 @@ export async function parseNbt(raw: Uint8Array): Promise<NbtRoot> {
  * name + variant string. Ported verbatim from v1 `modelConverter.js`
  * `specialVariants`.
  */
-const specialVariants: Record<
-  string,
-  (properties: Record<string, string>) => string
-> = {
+const specialVariants: Record<string, (properties: Record<string, string>) => string> = {
   stained_glass: (properties) => `${properties.color}_stained_glass`,
   planks: (properties) => `${properties.variant}_planks`,
 };
@@ -66,10 +63,7 @@ export function structureToModels(root: NbtRoot): BlockPlacement[] {
   if (typeof root.type === "string") {
     throw new Error(`Expected compound NBT root, got tag type "${root.type}"`);
   }
-  if (
-    !("blocks" in root) ||
-    !("palette" in root || "palettes" in root)
-  ) {
+  if (!("blocks" in root) || !("palette" in root || "palettes" in root)) {
     throw new Error("Invalid NBT - missing blocks/palette(s)");
   }
 
@@ -145,16 +139,9 @@ export function schematicToModels(
 
   const blocks = root.Blocks as ArrayLike<number>;
   const data = root.Data as ArrayLike<number>;
-  const addBlocks =
-    "AddBlocks" in root
-      ? (root.AddBlocks as ArrayLike<number>)
-      : undefined;
+  const addBlocks = "AddBlocks" in root ? (root.AddBlocks as ArrayLike<number>) : undefined;
 
-  const infoAt = (
-    x: number,
-    y: number,
-    z: number,
-  ): { id: number; data: number } => {
+  const infoAt = (x: number, y: number, z: number): { id: number; data: number } => {
     const index = (y * length + z) * width + x;
     let id = (blocks[index] ?? 0) & 0xff;
     if (addBlocks && index >> 1 < addBlocks.length) {
@@ -169,9 +156,7 @@ export function schematicToModels(
   };
 
   const convertLegacy = (id: number, d: number): string =>
-    idsToNames.blocks[`${id}:${d}`] ??
-    idsToNames.blocks[`${id}:0`] ??
-    "minecraft:air";
+    idsToNames.blocks[`${id}:${d}`] ?? idsToNames.blocks[`${id}:0`] ?? "minecraft:air";
 
   const out: BlockPlacement[] = [];
   for (let y = 0; y < height; y++) {
@@ -182,10 +167,7 @@ export function schematicToModels(
           continue;
         }
         const converted = convertLegacy(info.id, info.data);
-        const split = converted
-          .replace("minecraft:", "")
-          .replace("]", "")
-          .split("[");
+        const split = converted.replace("minecraft:", "").replace("]", "").split("[");
         const shortName = split[0] ?? "";
         let variantString = split[1] ?? "";
         if (shortName === "air") {

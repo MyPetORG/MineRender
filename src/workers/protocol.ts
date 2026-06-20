@@ -27,7 +27,11 @@ export interface SchematicRequest {
   idsToNames: { blocks: Record<string, string> };
 }
 
-export type WorkerRequest = ResolveModelRequest | ElementsRequest | StructureRequest | SchematicRequest;
+export type WorkerRequest =
+  | ResolveModelRequest
+  | ElementsRequest
+  | StructureRequest
+  | SchematicRequest;
 
 export interface WorkerResponseOk {
   id: number;

@@ -8,7 +8,11 @@ import { AssetCache } from "../../assets/cache";
 import { loadModelJson, loadTextureImage } from "../../assets/loaders";
 import type { ModelJson, ResolvedModel } from "../../formats/model";
 import { elementsToGeometries } from "../../formats/elements";
-import { createModelClient, type ModelWorkerClient, type DistributiveOmit } from "../../workers/client";
+import {
+  createModelClient,
+  type ModelWorkerClient,
+  type DistributiveOmit,
+} from "../../workers/client";
 import { buildModelGroup, isPlaceholderMaterial } from "./geometry";
 import {
   buildInstancedMesh,
@@ -162,7 +166,11 @@ export class ModelRender extends Render {
       texture.magFilter = THREE.NearestFilter;
       texture.minFilter = THREE.NearestFilter;
       texture.needsUpdate = true;
-      materials[key] = new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.5 });
+      materials[key] = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        alphaTest: 0.5,
+      });
     }
     return materials;
   }
@@ -256,4 +264,3 @@ function mergeGroupGeometry(group: THREE.Group): MergedGeometry {
 
   return { geometry: merged, materials: allMaterials };
 }
-

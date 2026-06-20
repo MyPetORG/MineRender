@@ -25,7 +25,10 @@ export class InlineModelClient implements ModelWorkerClient {
 /** Real native Worker, correlating responses by id. */
 export class WorkerModelClient implements ModelWorkerClient {
   private readonly worker: Worker;
-  private readonly pending = new Map<number, { resolve: (r: WorkerResponse) => void; reject: (err: Error) => void }>();
+  private readonly pending = new Map<
+    number,
+    { resolve: (r: WorkerResponse) => void; reject: (err: Error) => void }
+  >();
 
   constructor() {
     this.worker = new Worker(new URL("./modelWorker.ts", import.meta.url), { type: "module" });

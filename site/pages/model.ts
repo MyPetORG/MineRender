@@ -7,6 +7,8 @@ import type { AssetSource } from "minerender"; // ensures AssetSource is re-expo
  * origin (root = ""), so fixtures under site/public/assets/ are used instead
  * of the live CDN at assets.mcasset.cloud.
  */
+// localSource serves the bundled demo assets from the site origin so the showcase/e2e work offline;
+// real usage relies on the default McAssetCloudSource (as shown in the snippets above/below).
 const localSource: AssetSource = {
   root: "",
   resolve(p: string): string {
