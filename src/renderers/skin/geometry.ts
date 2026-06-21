@@ -3,7 +3,9 @@ import * as THREE from "three";
 import { SKIN_PARTS } from "../../formats/skinLayout";
 import { SKIN_POSITIONS, scaleUv, type FacePositions, type UvBox } from "../../formats/uv";
 
-const FACE_ORDER: Array<keyof FacePositions> = ["right", "left", "top", "bottom", "front", "back"];
+// BoxGeometry faces are ordered +x, -x, +y, -y, +z, -z. With the model facing the
+// camera (face on +z), the player's RIGHT side is on -x (camera's left) and LEFT on +x.
+const FACE_ORDER: Array<keyof FacePositions> = ["left", "right", "top", "bottom", "front", "back"];
 const TEX = 64;
 
 function applyUv(geometry: THREE.BoxGeometry, faces: FacePositions): void {
