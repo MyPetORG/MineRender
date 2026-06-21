@@ -12,6 +12,8 @@ export interface CameraOptions {
   y: number;
   z: number;
   target: [number, number, number];
+  /** Camera zoom factor (>1 = zoom in). Optional; defaults to 1. */
+  zoom?: number;
 }
 export interface ControlsOptions {
   enabled: boolean;
