@@ -17,15 +17,26 @@ export interface ModelElement {
   faces: Record<string, ModelFace>;
   rotation?: ElementRotation;
 }
+/** One item-display pose (gui, ground, fixed, thirdperson/firstperson hands, head). Degrees. */
+export interface ModelDisplayTransform {
+  rotation?: [number, number, number];
+  translation?: [number, number, number];
+  scale?: [number, number, number];
+}
+export type ModelDisplay = Record<string, ModelDisplayTransform>;
+
 export interface ModelJson {
   parent?: string;
   textures?: Record<string, string>;
   elements?: ModelElement[];
   ambientocclusion?: boolean;
+  display?: ModelDisplay;
 }
 export interface ResolvedModel {
   textures: Record<string, string>;
   elements: ModelElement[];
+  /** Merged item-display poses through the parent chain (undefined if none defined). */
+  display?: ModelDisplay;
 }
 export type ModelLoader = (name: string) => Promise<ModelJson>;
 
@@ -59,9 +70,11 @@ export async function resolveModel(name: string, load: ModelLoader): Promise<Res
 
   const textures: Record<string, string> = {};
   let elements: ModelElement[] = [];
+  const display: ModelDisplay = {};
   for (const json of chain) {
     if (json.textures) Object.assign(textures, json.textures);
     if (json.elements) elements = json.elements; // nearest-defined wins
+    if (json.display) Object.assign(display, json.display); // per-context: child overrides parent
   }
 
   // Resolve face texture refs against the final texture map.
@@ -75,5 +88,9 @@ export async function resolveModel(name: string, load: ModelLoader): Promise<Res
     ),
   }));
 
-  return { textures, elements: resolvedElements };
+  return {
+    textures,
+    elements: resolvedElements,
+    display: Object.keys(display).length ? display : undefined,
+  };
 }

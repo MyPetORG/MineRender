@@ -43,6 +43,8 @@ export interface ModelInput {
   rotation?: [number, number, number];
   scale?: [number, number, number];
   variant?: string;
+  /** Apply this named item-display pose from the model's `display` block (e.g. "gui", "ground"). */
+  display?: string;
 }
 
 /** One resolved part to render for a block: a model path + its blockstate rotation. */
@@ -224,6 +226,12 @@ export class ModelRender extends Render {
 
     const inputs = models.map(normalizeInput);
 
+    // Bake any requested item-display poses (gui/ground/fixed/…) into offset/rotation/scale before
+    // grouping, so each instance carries its posed transform.
+    for (const input of inputs) {
+      if (input.display) await this.applyDisplayTransform(input);
+    }
+
     // Group placements per unique model+variant so repeated blocks share a mesh.
     const groups = new Map<string, { input: ModelInput; placements: Placement[] }>();
     for (const input of inputs) {
@@ -292,6 +300,32 @@ export class ModelRender extends Render {
     } catch {
       return [fallback];
     }
+  }
+
+  /**
+   * Bake an item-display pose (input.display, e.g. "gui") into an input's offset/rotation/scale,
+   * read from the resolved model's `display` block (v1 parity): translation adds to the offset,
+   * rotation adds to the rotation, scale replaces it. No-op if the model defines no such pose.
+   */
+  private async applyDisplayTransform(input: ModelInput): Promise<void> {
+    if (!input.display) return;
+    let resolved: ResolvedModel;
+    try {
+      resolved = await this.resolveModelForPath(`${input.type}/${input.model}`);
+    } catch {
+      return;
+    }
+    const d = resolved.display?.[input.display];
+    if (!d) return;
+    if (d.translation) {
+      const o = input.offset ?? [0, 0, 0];
+      input.offset = [o[0] + d.translation[0], o[1] + d.translation[1], o[2] + d.translation[2]];
+    }
+    if (d.rotation) {
+      const r = input.rotation ?? [0, 0, 0];
+      input.rotation = [r[0] + d.rotation[0], r[1] + d.rotation[1], r[2] + d.rotation[2]];
+    }
+    if (d.scale) input.scale = [d.scale[0], d.scale[1], d.scale[2]];
   }
 
   /** Build one part's baked geometry (resolve model, rotate, uvlock). Null if it can't load. */
