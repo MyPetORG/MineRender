@@ -15,4 +15,8 @@ describe("umbrella export surface", () => {
       expect(typeof (MineRender as Record<string, unknown>)[name]).toBe("function");
     }
   });
+
+  it("exposes AssetLoadError as a class", () => {
+    expect(typeof (MineRender as Record<string, unknown>)["AssetLoadError"]).toBe("function");
+  });
 });

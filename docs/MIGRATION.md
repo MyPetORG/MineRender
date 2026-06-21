@@ -129,8 +129,7 @@ new ModelRender({ assetRoot: "https://assets.mcasset.cloud/1.20" }, el)
   .render(["block/stone"], () => {});
 
 // v2
-import { ModelRender, McAssetCloudSource } from "minerender/model";
-// McAssetCloudSource can also be imported from "minerender"
+import { ModelRender } from "minerender/model";
 import { McAssetCloudSource } from "minerender";
 
 const r = new ModelRender({ source: new McAssetCloudSource("1.20") }, el);
@@ -150,6 +149,10 @@ interface ModelInput {
   variant?: string;
 }
 ```
+
+> **Note:** `ModelInput.variant` is accepted by the type but is currently **ignored at runtime** —
+> blockstate-variant resolution (e.g. picking the right model variant for `facing=north`) is not
+> yet implemented in v2. Setting it has no effect; the default/first model variant is always used.
 
 ---
 
@@ -336,7 +339,7 @@ new SkinRender({}, el).render("/missing.png", () => {
 });
 
 // v2 — explicit rejection; catch and inspect typed errors
-import { AssetLoadError } from "minerender/model"; // re-exported from assets/loaders
+import { AssetLoadError } from "minerender";
 
 try {
   await new SkinRender({}, el).render("/missing.png");
@@ -349,9 +352,8 @@ try {
 }
 ```
 
-> **Note:** `AssetLoadError` is not yet re-exported from the umbrella `"minerender"` entry.
-> Import it from `"minerender/model"` (or any renderer subpath that triggers asset loading)
-> until a future release adds it to the top-level exports.
+> **Note:** `AssetLoadError` is exported from the umbrella `"minerender"` entry and from
+> `"minerender/model"` (any renderer subpath that triggers asset loading also exposes it).
 
 ---
 

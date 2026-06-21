@@ -31,3 +31,5 @@ export type { BlockPlacement, NbtRoot } from "./formats/nbt";
 
 export { McAssetCloudSource } from "./assets/source";
 export type { AssetSource } from "./assets/source";
+
+export { AssetLoadError } from "./assets/errors";
