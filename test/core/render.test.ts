@@ -22,6 +22,8 @@ describe("Render base", () => {
     expect(r.options.controls.zoom).toBe(true);
     expect(r.options.ssaa).toBe(false); // SSAA is opt-in (MSAA is on by default)
     expect(new TestRender({ ssaa: true }, undefined).options.ssaa).toBe(true);
+    expect(r.options.shadows).toBe(false); // shadows opt-in
+    expect(new TestRender({ shadows: true }, undefined).options.shadows).toBe(true);
   });
 
   it("tags added objects with the renderType", () => {

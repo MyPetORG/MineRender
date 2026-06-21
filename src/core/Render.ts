@@ -22,6 +22,10 @@ export abstract class Render {
   protected controls?: OrbitControls;
   /** Post-processing composer for SSAA; present only when options.ssaa is enabled. */
   private composer?: EffectComposer;
+  /** Shadow infra (present only when options.shadows is enabled). */
+  private shadowLight?: THREE.DirectionalLight;
+  private shadowGround?: THREE.Mesh;
+  private shadowsConfigured = false;
 
   /** True once attachTo() has pointed this render at another render's scene/camera/renderer. */
   protected attached = false;
@@ -111,6 +115,8 @@ export abstract class Render {
       this.composer.addPass(new OutputPass());
     }
 
+    if (this.options.shadows) this.initShadows();
+
     if (this.options.showAxes) this.scene.add(new THREE.AxesHelper(16));
     if (this.options.showGrid) this.scene.add(new THREE.GridHelper(32, 32));
 
@@ -140,6 +146,88 @@ export abstract class Render {
       this.resizeObserver = new ResizeObserver(() => this.resize());
       this.resizeObserver.observe(this.element);
     }
+  }
+
+  /**
+   * Create shadow infrastructure: enable the renderer's shadow map, add a shadow-casting
+   * DirectionalLight and a transparent ShadowMaterial ground plane. Both are tagged
+   * userData.shadowInfra so configureShadows() excludes them from the content bounds. The blocks'
+   * own MeshBasicMaterial ignores the light (so the baked face shading is preserved); the light
+   * exists only to drive the shadow map, which the ShadowMaterial ground catches.
+   */
+  private initShadows(): void {
+    if (!this.renderer) return;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const light = new THREE.DirectionalLight(0xffffff, 1);
+    light.castShadow = true;
+    light.shadow.mapSize.set(2048, 2048);
+    light.userData.shadowInfra = true;
+    light.target.userData.shadowInfra = true;
+    this.scene.add(light, light.target);
+    this.shadowLight = light;
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.ShadowMaterial({ opacity: 0.3 }),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    ground.userData.shadowInfra = true;
+    this.scene.add(ground);
+    this.shadowGround = ground;
+  }
+
+  /**
+   * Once the scene has content, size/position the ground + light + shadow frustum to the content's
+   * bounding box and flag every content mesh as a shadow caster. Runs once (the first frame that
+   * has content); a later re-render with different bounds keeps the original framing.
+   */
+  private configureShadows(): void {
+    if (this.shadowsConfigured || !this.shadowGround || !this.shadowLight) return;
+    const box = new THREE.Box3();
+    let hasContent = false;
+    this.scene.traverse((o) => {
+      if (o.userData.shadowInfra) return;
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.castShadow = true;
+        box.expandByObject(mesh, true); // precise: covers all InstancedMesh instances
+        hasContent = true;
+      }
+    });
+    if (!hasContent || box.isEmpty()) return; // wait until the subclass has added meshes
+
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z) || 16;
+
+    // Ground just below the content, scaled wide so the shadow never clips its edge.
+    this.shadowGround.position.set(center.x, box.min.y - 0.01, center.z);
+    this.shadowGround.scale.set(maxDim * 6, maxDim * 6, 1);
+
+    // Light high and to the back-left so the shadow falls forward-right, toward the default
+    // camera side (+x/+z) rather than hiding behind the model.
+    this.shadowLight.position.set(
+      center.x - maxDim,
+      box.max.y + maxDim * 1.6,
+      center.z - maxDim * 0.7,
+    );
+    this.shadowLight.target.position.copy(center);
+
+    // Orthographic shadow frustum sized to cover the content.
+    const cam = this.shadowLight.shadow.camera;
+    const r = maxDim * 1.6;
+    cam.left = -r;
+    cam.right = r;
+    cam.top = r;
+    cam.bottom = -r;
+    cam.near = 0.1;
+    cam.far = maxDim * 8;
+    cam.updateProjectionMatrix();
+
+    this.shadowsConfigured = true;
   }
 
   /**
@@ -213,6 +301,7 @@ export abstract class Render {
 
       this.stats?.begin();
       this.controls?.update();
+      if (this.options.shadows) this.configureShadows();
       for (const update of this.frameUpdaters) update(now);
       if (this.composer) this.composer.render();
       else if (this.renderer) this.renderer.render(this.scene, this.camera);
@@ -305,6 +394,8 @@ export abstract class Render {
     // disposes the renderer once in its own dispose(), where attached=false.
     if (!this.attached) {
       this.composer?.dispose();
+      this.shadowGround?.geometry.dispose();
+      (this.shadowGround?.material as THREE.Material | undefined)?.dispose();
       this.renderer?.dispose();
       this.renderer?.domElement.remove();
     }

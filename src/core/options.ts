@@ -17,6 +17,7 @@ export const DEFAULT_OPTIONS: RenderOptions = {
   showGrid: false,
   enableStats: false,
   ssaa: false,
+  shadows: false,
 };
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {

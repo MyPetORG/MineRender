@@ -44,6 +44,13 @@ export interface RenderOptions {
    * the cost of rendering the scene several times per frame.
    */
   ssaa: boolean;
+  /**
+   * Cast a soft contact shadow under the content onto a ground plane. Off by default. Blocks keep
+   * their fullbright material + baked face shading; a DirectionalLight + a transparent
+   * ShadowMaterial ground plane (which only renders where shadow falls) add the shadow without
+   * switching to lit materials. The ground and light auto-size to the content's bounds.
+   */
+  shadows: boolean;
 }
 
 /** Tagged onto every scene object so CombinedRender can manage by type. */
