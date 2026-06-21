@@ -10,6 +10,7 @@ class TestRender extends Render {
     obj.userData.renderType = type;
     this.scene.add(obj);
   }
+  exposeDispatch(detail?: Record<string, unknown>) { this.dispatchRenderEvent(detail); }
   get sceneChildren() { return this.scene.children; }
 }
 
@@ -54,5 +55,18 @@ describe("Render base", () => {
   it("dispose() does not throw when initScene was never called", () => {
     const r = new TestRender(undefined, undefined);
     expect(() => r.dispose()).not.toThrow();
+  });
+
+  it("dispatchRenderEvent fires a bubbling `${renderType}Render` event with detail", () => {
+    const el = document.createElement("div");
+    const r = new TestRender(undefined, undefined, el);
+    let received: CustomEvent | undefined;
+    el.addEventListener("skinRender", (e) => (received = e as CustomEvent));
+    r.exposeDispatch({ foo: 42 });
+    expect(received).toBeDefined();
+    expect(received!.type).toBe("skinRender"); // TestRender.renderType === "skin"
+    expect(received!.bubbles).toBe(true);
+    expect(received!.detail.render).toBe(r); // detail always carries the instance
+    expect(received!.detail.foo).toBe(42); // ...plus per-renderer extras
   });
 });

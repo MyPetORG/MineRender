@@ -226,6 +226,7 @@ export class ModelRender extends Render {
     }
 
     if (!this.attached) this.start();
+    this.dispatchRenderEvent({ models });
   }
 
   /**

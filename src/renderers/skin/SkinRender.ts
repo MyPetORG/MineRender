@@ -80,6 +80,7 @@ export class SkinRender extends Render {
     this.addToScene(group);
 
     if (!this.attached) this.start();
+    this.dispatchRenderEvent();
   }
 
   override dispose(): void {

@@ -81,6 +81,7 @@ export class CombinedRender extends Render {
   render(): void {
     if (!this.renderer) throw new Error("CombinedRender: call init(renders) before render()");
     this.start();
+    this.dispatchRenderEvent({ renders: this.children });
   }
 
   override dispose(): void {

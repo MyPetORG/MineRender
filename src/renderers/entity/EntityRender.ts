@@ -117,6 +117,7 @@ export class EntityRender extends Render {
     );
 
     if (!this.attached) this.start();
+    this.dispatchRenderEvent();
   }
 
   override dispose(): void {

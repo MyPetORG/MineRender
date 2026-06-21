@@ -151,6 +151,22 @@ export abstract class Render {
     this.scene.add(obj);
   }
 
+  /**
+   * Fire a `${renderType}Render` CustomEvent on the host element when a render() completes — the v1
+   * lifecycle hook (e.g. "modelRender" with `{models}`, "combinedRender" with `{renders}`). The
+   * event bubbles; its `detail` always carries `render` (this instance) plus any per-renderer
+   * extras, so a page can react to "the X is ready" (resize, screenshot, reveal) without polling.
+   */
+  protected dispatchRenderEvent(detail: Record<string, unknown> = {}): void {
+    if (typeof CustomEvent === "undefined" || !this.element) return;
+    this.element.dispatchEvent(
+      new CustomEvent(`${this.renderType}Render`, {
+        detail: { render: this, ...detail },
+        bubbles: true,
+      }),
+    );
+  }
+
   clearScene(onlySelfType = false): void {
     for (const child of [...this.scene.children]) {
       if (!onlySelfType || child.userData.renderType === this.renderType) {

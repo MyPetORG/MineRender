@@ -239,6 +239,7 @@ export class GuiRender extends Render {
     }
 
     if (!this.attached) this.start();
+    this.dispatchRenderEvent();
   }
 
   override dispose(): void {
