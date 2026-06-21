@@ -10,4 +10,12 @@ describe("global namespace object", () => {
     expect(typeof global.GuiRender).toBe("function");
     expect(typeof global.CombinedRender).toBe("function");
   });
+
+  it("exports Render base class and asset/format helpers", () => {
+    expect(typeof global.Render).toBe("function");
+    expect(typeof global.McAssetCloudSource).toBe("function");
+    expect(typeof global.parseNbt).toBe("function");
+    expect(typeof global.structureToModels).toBe("function");
+    expect(typeof global.schematicToModels).toBe("function");
+  });
 });

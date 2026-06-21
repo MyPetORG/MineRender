@@ -27,7 +27,8 @@
     "./combined": {
       "types": "./dist/renderers/combined/index.d.ts",
       "import": "./dist/renderers/combined/index.js"
-    }
+    },
+    "./global": "./dist/minerender.global.js"
   },
   "files": [
     "dist"

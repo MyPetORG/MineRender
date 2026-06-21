@@ -17,6 +17,11 @@ test("IIFE bundle exposes window.MineRender with renderer classes", async ({ pag
     "EntityRender",
     "GuiRender",
     "CombinedRender",
+    "Render",
+    "McAssetCloudSource",
+    "parseNbt",
+    "structureToModels",
+    "schematicToModels",
   ]) {
     expect(names).toContain(n);
   }
