@@ -53,16 +53,16 @@ export function normalizeInput(input: string | ModelInput): ModelInput {
 }
 
 /**
- * Bake a blockstate rotation into a block geometry, about the block centre (8,8,8)
- * in Minecraft model space. Blockstate x/y are CLOCKWISE degrees; Three.js rotations
- * are counter-clockwise (right-handed), so the angle is negated.
+ * Bake a blockstate rotation into a block geometry. `buildModelGroup` already centres
+ * the 16³ model space on the origin, so we rotate about (0,0,0) — the block centre — and
+ * the block stays in its cell (rotating about any other point would displace it).
+ * Blockstate x/y are CLOCKWISE degrees; Three.js rotations are counter-clockwise
+ * (right-handed), so the angle is negated.
  */
 function applyBlockRotation(geometry: THREE.BufferGeometry, xDeg: number, yDeg: number): void {
   if (!xDeg && !yDeg) return;
-  geometry.translate(-8, -8, -8);
   if (xDeg) geometry.rotateX(THREE.MathUtils.degToRad(-xDeg));
   if (yDeg) geometry.rotateY(THREE.MathUtils.degToRad(-yDeg));
-  geometry.translate(8, 8, 8);
 }
 
 export class ModelRender extends Render {
