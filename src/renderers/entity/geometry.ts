@@ -118,20 +118,24 @@ export function buildEntityModel(
       groupObj.rotation.set(group.rotation[0], group.rotation[1], group.rotation[2]);
     }
 
+    const px = group.pivot?.[0] ?? 0;
+    const py = group.pivot?.[1] ?? 0;
+    const pz = group.pivot?.[2] ?? 0;
+
     const cubes = group.cubes ?? [];
     cubes.forEach((cube, i) => {
       const container = new THREE.Object3D();
 
-      // v1: translate by (origin.x, origin.y, -origin.z).
-      container.applyMatrix4(
-        new THREE.Matrix4().makeTranslation(cube.origin[0], cube.origin[1], -cube.origin[2]),
+      // Place the cube's CENTRE at (origin + size/2), depth-independently, relative to the
+      // group pivot (groupObj is translated by pivot, so subtract it here). This is the
+      // standard skeletal-model placement; the old v1 math pushed each cube out by its own
+      // depth, which misaligned cubes of differing depth (e.g. a creeper's 8-deep head on a
+      // 4-deep body).
+      container.position.set(
+        cube.origin[0] + cube.size[0] / 2 - px,
+        cube.origin[1] + cube.size[1] / 2 - py,
+        cube.origin[2] + cube.size[2] / 2 - pz,
       );
-
-      if (group.pivot) {
-        container.applyMatrix4(
-          new THREE.Matrix4().makeTranslation(-group.pivot[0], -group.pivot[1], -group.pivot[2]),
-        );
-      }
 
       const mesh = buildEntityCube(
         cube,
@@ -140,12 +144,6 @@ export function buildEntityModel(
         textureH,
         group.mirror ?? false,
         textureScale,
-      );
-
-      // v1: push out along +z by depth, then center the cube.
-      mesh.translateOnAxis(new THREE.Vector3(0, 0, 1), cube.size[2]);
-      mesh.applyMatrix4(
-        new THREE.Matrix4().makeTranslation(cube.size[0] / 2, cube.size[1] / 2, -cube.size[2] / 2),
       );
 
       container.add(mesh);
