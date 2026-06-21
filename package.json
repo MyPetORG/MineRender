@@ -34,7 +34,8 @@
   ],
   "scripts": {
     "dev": "vite --config site/vite.config.ts",
-    "build": "vite build && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build": "vite build && vite build --config vite.iife.config.ts && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build:iife": "vite build --config vite.iife.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
     "e2e": "playwright test",
