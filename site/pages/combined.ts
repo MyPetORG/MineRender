@@ -42,6 +42,8 @@ export async function mountCombined(container: HTMLElement): Promise<void> {
   // Children check this.attached to skip initScene() and start() — the combined loop drives all.
   combined.init([skin, model]);
   await skin.render("/skins/steve.png");
-  await model.render(["block/stone"]);
+  // Offset the block to the right so skin and block are visibly separate in the combined scene.
+  // Skin body centre is at x=0; offsetting by +20 units moves the block to the right in model space.
+  await model.render([{ model: "block/stone", offset: [20, -10, 0] }]);
   combined.render();
 }
