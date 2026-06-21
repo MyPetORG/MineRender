@@ -19,7 +19,7 @@ import {
   type DistributiveOmit,
 } from "../../workers/client";
 import {
-  applyDirectionalShading,
+  applyShadedMaterials,
   biomeTint,
   buildModelGroup,
   isPlaceholderMaterial,
@@ -280,10 +280,10 @@ export class ModelRender extends Render {
     // Bake the blockstate rotation into the geometry (about the origin-centred block).
     applyBlockRotation(merged.geometry, part.x, part.y);
     if (part.uvlock) applyUvLock(merged.geometry);
-    // Bake directional face shading from the final normals so blocks read as 3D (a fullbright
-    // material otherwise renders every face identically — flattening thin shapes like torches).
-    applyDirectionalShading(merged.geometry);
-    return merged;
+    // Directional face shading from the final normals so blocks read as 3D (a fullbright material
+    // otherwise renders every face identically — flattening thin shapes like torches). Done via
+    // per-face material colour (portable to software WebGL) rather than vertex colours.
+    return applyShadedMaterials(merged);
   }
 
   /**
@@ -423,8 +423,6 @@ export class ModelRender extends Render {
       const opaque = isFullyOpaque(image);
       materials[value] = new THREE.MeshBasicMaterial({
         map: texture,
-        // vertexColors carries the baked directional face shading (see applyDirectionalShading).
-        vertexColors: true,
         ...(opaque ? {} : { alphaTest: 0.5 }),
       });
     }

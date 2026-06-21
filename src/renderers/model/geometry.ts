@@ -54,37 +54,18 @@ export function applyFaceUv(box: THREE.BoxGeometry, geo: ElementGeometry): void 
 }
 
 /**
- * Bake Minecraft-style directional face shading into a per-vertex `color` attribute, derived
- * from each face's FINAL (post-rotation) normal: top 1.0, bottom 0.5, north/south 0.8,
- * east/west 0.6 (the vanilla `net.minecraft...FaceBakery` constants). Paired with
- * `material.vertexColors`, this is what gives flat blocks their 3D form — without it a
- * fullbright `MeshBasicMaterial` shades every face identically, so a thin shape like a torch's
- * 2×2 column reads as a flat 2D cutout (adjacent faces have no brightness difference to reveal
- * the edge). Applied to ALL faces (we intentionally ignore the model's `shade:false`, e.g. on
- * torches, so light-emitting blocks still read as 3D in a render).
+ * Minecraft-style directional face-shading multiplier from a face's FINAL (post-rotation) normal:
+ * top 1.0, bottom 0.5, north/south 0.8, east/west 0.6 (the vanilla `FaceBakery` constants). Without
+ * it a fullbright material shades every face identically, so a thin shape like a torch's 2×2 column
+ * reads as a flat 2D cutout (adjacent faces have no brightness difference to reveal the edge).
+ * Applied to ALL faces (we intentionally ignore the model's `shade:false`, e.g. on torches, so
+ * light-emitting blocks still read as 3D). Used to tint per-face materials — see applyShadedMaterials.
  */
-export function applyDirectionalShading(geometry: THREE.BufferGeometry): void {
-  const nor = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
-  if (!nor) return;
-  const n = nor.count;
-  const col = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const nx = nor.getX(i);
-    const ny = nor.getY(i);
-    const nz = nor.getZ(i);
-    let s: number;
-    if (ny >= 0.5)
-      s = 1.0; // up
-    else if (ny <= -0.5)
-      s = 0.5; // down
-    else if (Math.abs(nx) >= Math.abs(nz))
-      s = 0.6; // east/west
-    else s = 0.8; // north/south
-    col[i * 3] = s;
-    col[i * 3 + 1] = s;
-    col[i * 3 + 2] = s;
-  }
-  geometry.setAttribute("color", new THREE.BufferAttribute(col, 3));
+function faceBrightness(nx: number, ny: number, nz: number): number {
+  if (ny >= 0.5) return 1.0; // up
+  if (ny <= -0.5) return 0.5; // down
+  if (Math.abs(nx) >= Math.abs(nz)) return 0.6; // east/west
+  return 0.8; // north/south
 }
 
 // Shared singleton for faces a model leaves undefined (BoxGeometry always has 6 faces, but a
@@ -226,6 +207,50 @@ function mergeGeometriesPreservingGroups(
     offset += geo.index ? geo.index.count : (geo.getAttribute("position")?.count ?? 0);
   }
   return merged;
+}
+
+/**
+ * Apply directional face shading via per-face MATERIAL colour. Portable: a material colour is a
+ * shader uniform, so it renders in every WebGL backend — unlike a vertex-colour attribute, which
+ * software WebGL (SwiftShader / headless Chromium, some blocklisted GPUs) silently ignores, leaving
+ * blocks fullbright and flat.
+ *
+ * For each geometry group, read its final face normal and point it at a brightness-scaled clone of
+ * its base material, deduplicated per (base material, brightness). Placeholder faces and full-bright
+ * (1.0) up-faces keep their original material. Base materials left unused by the remap are disposed
+ * so we don't leak them. Mutates `geometry`'s group materialIndices and returns a new material array.
+ */
+export function applyShadedMaterials(merged: MergedGeometry): MergedGeometry {
+  const { geometry, materials } = merged;
+  const nor = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
+  if (!nor) return merged;
+  const out: THREE.Material[] = [];
+  const cache = new Map<string, number>();
+  for (const grp of geometry.groups) {
+    const vi = geometry.index ? geometry.index.getX(grp.start) : grp.start;
+    const b = faceBrightness(nor.getX(vi), nor.getY(vi), nor.getZ(vi));
+    const baseIndex = grp.materialIndex ?? 0;
+    const key = `${baseIndex}:${b}`;
+    let idx = cache.get(key);
+    if (idx === undefined) {
+      const base = materials[baseIndex];
+      let mat: THREE.Material = base ?? PLACEHOLDER;
+      if (base && !isPlaceholderMaterial(base) && b !== 1) {
+        const clone = (base as THREE.MeshBasicMaterial).clone();
+        clone.color.multiplyScalar(b);
+        mat = clone;
+      }
+      idx = out.length;
+      out.push(mat);
+      cache.set(key, idx);
+    }
+    grp.materialIndex = idx;
+  }
+  // Dispose original materials that were fully replaced by shaded clones (avoid leaks).
+  for (const m of materials) {
+    if (m && !isPlaceholderMaterial(m) && !out.includes(m)) m.dispose();
+  }
+  return { geometry, materials: out };
 }
 
 /**
