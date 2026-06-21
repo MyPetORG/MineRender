@@ -22,6 +22,7 @@ export async function mountSkin(container: HTMLElement): Promise<void> {
   const code = document.createElement("pre");
   code.textContent = skinSnippet;
   container.append(canvas, code);
-  const r = new SkinRender({ slim: false, controls: { autoRotate: true } }, canvas);
+  // autoRotate off in hermetic mode so e2e screenshots stay deterministic.
+  const r = new SkinRender({ slim: false, controls: { autoRotate: !hermetic } }, canvas);
   await r.render(skinSrc);
 }

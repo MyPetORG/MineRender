@@ -43,38 +43,23 @@ export function applyEntityUv(
       return;
     }
 
-    // v1: tx = x * scale, ty = h - y * scale, then divide by texture size.
-    const tx1 = (box[0] * textureScale) / w;
-    const ty1 = (h - box[1] * textureScale) / h;
-    const tx2 = (box[2] * textureScale) / w;
-    const ty2 = (h - box[3] * textureScale) / h;
+    // box = [x1, y1, x2, y2] pixel rect (origin top-left). Normalize; v is flipped to
+    // 1-v because the texture is loaded with imageOrientation:flipY (Three's default
+    // convention that this UV code assumes).
+    const u0 = (box[0] * textureScale) / w;
+    const v0 = (box[1] * textureScale) / h;
+    const u1 = (box[2] * textureScale) / w;
+    const v1 = (box[3] * textureScale) / h;
 
-    let flipY = false;
-    let flipX = false;
-
-    if (mirror) flipX = true;
-    if (face === "front" || face === "left" || face === "right") flipY = true;
-
-    // v1 quad order: [(tx1,ty2),(tx1,ty1),(tx2,ty1),(tx2,ty2)].
-    let quad: Array<[number, number]> = [
-      [tx1, ty2],
-      [tx1, ty1],
-      [tx2, ty1],
-      [tx2, ty2],
-    ];
-
-    if (flipY) {
-      const t = quad.slice() as Array<[number, number]>;
-      quad = [t[2]!, t[3]!, t[0]!, t[1]!];
-    }
-    if (flipX) {
-      const t = quad.slice() as Array<[number, number]>;
-      quad = [t[3]!, t[2]!, t[1]!, t[0]!];
-    }
-
-    for (let v = 0; v < 4; v++) {
-      uvAttr.setXY(base + v, quad[v]![0], quad[v]![1]);
-    }
+    // BoxGeometry stores each face's 4 verts in Z-order: top-left, top-right,
+    // bottom-left, bottom-right. Assign UVs to match (same scheme as SkinRender).
+    // `mirror` swaps the horizontal (U) extent for mirrored parts.
+    const left = mirror ? u1 : u0;
+    const right = mirror ? u0 : u1;
+    uvAttr.setXY(base + 0, left, 1 - v0);
+    uvAttr.setXY(base + 1, right, 1 - v0);
+    uvAttr.setXY(base + 2, left, 1 - v1);
+    uvAttr.setXY(base + 3, right, 1 - v1);
   });
 
   uvAttr.needsUpdate = true;

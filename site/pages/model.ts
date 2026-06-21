@@ -30,7 +30,7 @@ export async function mountModel(container: HTMLElement): Promise<void> {
   code.textContent = modelSnippet;
   container.append(canvas, code);
   const r = new ModelRender(
-    { ...(hermetic ? { source: localSource } : {}), controls: { autoRotate: true } },
+    { ...(hermetic ? { source: localSource } : {}), controls: { autoRotate: !hermetic } },
     canvas,
   );
   await r.render(["block/stone"]);
@@ -60,7 +60,7 @@ export async function mountStructure(container: HTMLElement): Promise<void> {
   const root = await parseNbt(buf);
   const placements = structureToModels(root);
   const r = new ModelRender(
-    { ...(hermetic ? { source: localSource } : {}), controls: { autoRotate: true } },
+    { ...(hermetic ? { source: localSource } : {}), controls: { autoRotate: !hermetic } },
     canvas,
   );
   await r.render(

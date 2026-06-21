@@ -16,7 +16,14 @@ export interface EntityInput {
 
 /** Options extend DeepPartial<RenderOptions> so nested camera/canvas can be partially specified. */
 export interface EntityRenderOptions extends DeepPartial<RenderOptions> {
+  /** Where textures resolve from (standard MC assets; defaults to the public CDN). */
   source?: AssetSource;
+  /**
+   * Where entity model JSONs resolve from. These use MineRender's own
+   * `/res/models/entities/<name>.json` format, which is NOT on the public CDN,
+   * so consumers typically point this at a local/bundled source. Defaults to `source`.
+   */
+  modelSource?: AssetSource;
   showOutlines?: boolean;
 }
 
@@ -30,6 +37,7 @@ function normalizeInput(input: EntityInput | string): EntityInput {
 export class EntityRender extends Render {
   protected renderType: RenderType = "entity";
   private readonly source: AssetSource;
+  private readonly modelSource: AssetSource;
   private readonly cache = new AssetCache();
   private initialized = false;
 
@@ -40,6 +48,7 @@ export class EntityRender extends Render {
       element,
     );
     this.source = options.source ?? new McAssetCloudSource();
+    this.modelSource = options.modelSource ?? this.source;
   }
 
   /** Remove and free only this renderer's entity objects; preserves camera/light/renderer. */
@@ -84,7 +93,11 @@ export class EntityRender extends Render {
     await Promise.all(
       inputs.map(async (entity) => {
         const resolved = await resolveEntityModel(entity.model, (name) =>
-          loadJson<EntityModelJson>(this.source, `/res/models/entities/${name}.json`, this.cache),
+          loadJson<EntityModelJson>(
+            this.modelSource,
+            `/res/models/entities/${name}.json`,
+            this.cache,
+          ),
         );
         const image = await loadTextureImage(this.source, `entity/${entity.texture}`, this.cache);
         const texture = new THREE.Texture(image as unknown as HTMLImageElement);
