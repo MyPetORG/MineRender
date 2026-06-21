@@ -14,6 +14,7 @@ import {
   type DistributiveOmit,
 } from "../../workers/client";
 import {
+  biomeTint,
   buildModelGroup,
   isPlaceholderMaterial,
   mergeGroupGeometry,
@@ -247,7 +248,9 @@ export class ModelRender extends Render {
 
     const materials = await this.loadMaterials(resolved);
     const geometries = elementsToGeometries(resolved);
-    const group = buildModelGroup(resolved, geometries, materials);
+    // Biome tint (grass/leaves/water) for faces that declare a tintindex.
+    const tint = biomeTint(part.modelPath);
+    const group = buildModelGroup(resolved, geometries, materials, tint);
     const merged = mergeGroupGeometry(group);
     // Bake the blockstate rotation into the geometry (about the origin-centred block).
     applyBlockRotation(merged.geometry, part.x, part.y);

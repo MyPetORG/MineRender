@@ -60,9 +60,45 @@ export function isPlaceholderMaterial(m: THREE.Material): boolean {
   return m === PLACEHOLDER;
 }
 
+/**
+ * Default biome tint for a block whose model uses `tintindex` (grass, leaves, water…).
+ * Minecraft picks these per-biome from a colormap; v1 used fixed defaults — we do the same
+ * (plains/default values). Returns an 0xRRGGBB colour, or null for untinted blocks.
+ */
+export function biomeTint(name: string): number | null {
+  const n = name.replace(/^block\//, "");
+  if (n.includes("leaves")) {
+    if (n.includes("birch")) return 0x80a755;
+    if (n.includes("spruce")) return 0x619961;
+    return 0x77ab2f; // default foliage
+  }
+  if (/grass|fern|sugar_cane|tall_grass|vine|pink_petals/.test(n)) return 0x91bd59; // plains grass
+  if (n === "water" || n.startsWith("water")) return 0x3f76e4;
+  if (n.includes("lily_pad")) return 0x208030;
+  return null;
+}
+
+/** Get a colour-multiplied clone of a base material (cached per base+colour) for tinted faces. */
+function tintedMaterial(
+  base: THREE.Material,
+  tint: number,
+  cache: Map<string, THREE.Material>,
+): THREE.Material {
+  const key = `${base.uuid}#${tint}`;
+  let m = cache.get(key);
+  if (!m) {
+    m = (base as THREE.MeshBasicMaterial).clone();
+    (m as THREE.MeshBasicMaterial).color.setHex(tint);
+    cache.set(key, m);
+  }
+  return m;
+}
+
 export function buildElementMesh(
   geo: ElementGeometry,
   materials: Record<string, THREE.Material>,
+  tint: number | null = null,
+  tintCache: Map<string, THREE.Material> = new Map(),
 ): THREE.Mesh {
   const box = new THREE.BoxGeometry(geo.size[0], geo.size[1], geo.size[2]);
   applyFaceUv(box, geo);
@@ -70,7 +106,11 @@ export function buildElementMesh(
   const faceMaterials: THREE.Material[] = FACE_ORDER.map((dir) => {
     const face = geo.faces.find((f) => f.dir === dir);
     if (!face) return PLACEHOLDER;
-    return materials[face.textureRef] ?? PLACEHOLDER;
+    const base = materials[face.textureRef] ?? PLACEHOLDER;
+    if (face.tinted && tint !== null && base !== PLACEHOLDER) {
+      return tintedMaterial(base, tint, tintCache);
+    }
+    return base;
   });
 
   const mesh = new THREE.Mesh(box, faceMaterials);
@@ -98,10 +138,12 @@ export function buildModelGroup(
   _resolved: ResolvedModel,
   geometries: ElementGeometry[],
   materials: Record<string, THREE.Material>,
+  tint: number | null = null,
 ): THREE.Group {
+  const tintCache = new Map<string, THREE.Material>();
   const group = new THREE.Group();
   for (const geo of geometries) {
-    group.add(buildElementMesh(geo, materials));
+    group.add(buildElementMesh(geo, materials, tint, tintCache));
   }
   // v1 centers the 16³ model space on the origin.
   group.position.set(-8, -8, -8);

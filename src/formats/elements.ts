@@ -11,6 +11,8 @@ export interface FaceGeometry {
   uv: [number, number, number, number];
   /** Face texture rotation in degrees (0/90/180/270). */
   rotation: number;
+  /** True when the face carries a biome tint (model `tintindex`). Absent = untinted. */
+  tinted?: boolean;
 }
 
 export interface ElementGeometry {
@@ -77,6 +79,7 @@ export function elementToGeometry(el: ModelElement): ElementGeometry {
       textureRef: stripRef(face.texture),
       uv: face.uv ?? defaultFaceUv(dir, el.from, el.to),
       rotation: face.rotation ?? 0,
+      tinted: (face.tintindex ?? -1) >= 0,
     });
   }
 

@@ -3,6 +3,8 @@ export interface ModelFace {
   uv?: [number, number, number, number];
   cullface?: string;
   rotation?: number;
+  /** Present (usually 0) on faces that take a biome tint (grass, leaves, water…). */
+  tintindex?: number;
 }
 export interface ElementRotation {
   origin: [number, number, number];
