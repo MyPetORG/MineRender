@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { scaleUv, SKIN_POSITIONS } from "../../src/formats/uv";
+import { scaleUv, SKIN_POSITIONS, mirrorFacesX } from "../../src/formats/uv";
 
 describe("scaleUv", () => {
   it("normalizes a UV box against texture dimensions", () => {
@@ -13,5 +13,18 @@ describe("SKIN_POSITIONS", () => {
     expect(Object.keys(head).sort()).toEqual(
       ["back", "bottom", "front", "left", "right", "top"]
     );
+  });
+});
+
+describe("mirrorFacesX", () => {
+  it("swaps left<->right and toggles flipX on every face (for legacy left limbs)", () => {
+    const m = mirrorFacesX(SKIN_POSITIONS.rightArm);
+    // new left/right come from the opposite source face, each with flipX toggled on.
+    expect(m.left).toEqual({ ...SKIN_POSITIONS.rightArm.right, flipX: true });
+    expect(m.right).toEqual({ ...SKIN_POSITIONS.rightArm.left, flipX: true });
+    expect(m.front.flipX).toBe(true);
+    expect(m.back.flipX).toBe(true);
+    // region (x/y/w/h) is unchanged — only the orientation flips.
+    expect(m.front).toMatchObject({ ...SKIN_POSITIONS.rightArm.front, flipX: true });
   });
 });

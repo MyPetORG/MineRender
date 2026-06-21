@@ -1,10 +1,25 @@
-// TODO: UvBox has no flipY; v1 bottom faces used flipY — extend UvBox + apply here when face-accurate UVs are needed
 export interface UvBox {
   x: number;
   y: number;
   w: number;
   h: number;
+  /** Mirror this face's UVs horizontally (used to mirror a right limb onto the left). */
   flipX?: boolean;
+  /** Mirror this face's UVs vertically. */
+  flipY?: boolean;
+}
+
+/** Mirror a part's face positions across X (swap left/right, toggle flipX) — for legacy left limbs. */
+export function mirrorFacesX(faces: FacePositions): FacePositions {
+  const m = (b: UvBox): UvBox => ({ ...b, flipX: !b.flipX });
+  return {
+    left: m(faces.right),
+    right: m(faces.left),
+    front: m(faces.front),
+    back: m(faces.back),
+    top: m(faces.top),
+    bottom: m(faces.bottom),
+  };
 }
 export interface FacePositions {
   left: UvBox;

@@ -5,6 +5,7 @@ import {
   SKIN_POSITIONS,
   SKIN_OVERLAY_POSITIONS,
   scaleUv,
+  mirrorFacesX,
   type FacePositions,
   type UvBox,
 } from "../../formats/uv";
@@ -17,11 +18,11 @@ function applyUv(geometry: THREE.BoxGeometry, faces: FacePositions, texHeight: n
   const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
   // BoxGeometry groups its 6 faces in the order +x,-x,+y,-y,+z,-z = right,left,top,bottom,front,back.
   // Pixel coords are in the 64-wide space; the height divisor is 64 (modern) or 32 (legacy skins).
-  // NOTE: per-face flipX/flipY from UvBox are not yet applied here — UV corners use a fixed pattern.
-  // TODO: UvBox has no flipY; v1 bottom faces used flipY — extend UvBox + apply here when face-accurate UVs are needed.
   FACE_ORDER.forEach((faceName, faceIndex) => {
     const box: UvBox = faces[faceName];
-    const [u0, v0, u1, v1] = scaleUv(box, 64, texHeight);
+    let [u0, v0, u1, v1] = scaleUv(box, 64, texHeight);
+    if (box.flipX) [u0, u1] = [u1, u0]; // mirror horizontally (legacy left-limb mirroring)
+    if (box.flipY) [v0, v1] = [v1, v0]; // mirror vertically
     const base = faceIndex * 4;
     // Two triangles share 4 verts per face in BoxGeometry's uv layout.
     uv.setXY(base + 0, u0, 1 - v0);
@@ -103,17 +104,15 @@ export function buildSkinGeometry(slim: boolean, texHeight = 64): THREE.Group {
   for (const part of SKIN_PARTS) {
     const [w, h, d] = part.size;
     const armW = slim && (part.name === "leftArm" || part.name === "rightArm") ? 3 : w;
-    // Legacy skins lack left-limb regions — reuse the right limb's UVs.
-    const uvName =
+    // Legacy skins lack left-limb regions — mirror the right limb's UVs onto the left.
+    const baseFaces =
       legacy && part.name === "leftArm"
-        ? "rightArm"
+        ? mirrorFacesX(SKIN_POSITIONS.rightArm)
         : legacy && part.name === "leftLeg"
-          ? "rightLeg"
-          : part.name;
+          ? mirrorFacesX(SKIN_POSITIONS.rightLeg)
+          : SKIN_POSITIONS[part.name];
     // Base layer.
-    group.add(
-      buildPartMesh(part.name, [armW, h, d], part.position, SKIN_POSITIONS[uvName], texHeight),
-    );
+    group.add(buildPartMesh(part.name, [armW, h, d], part.position, baseFaces, texHeight));
     // Second/overlay layer (hat, jacket, sleeves, trousers): same position, slightly inflated,
     // transparent so the base shows through where the overlay texture is empty. Legacy skins only
     // have the hat, so skip the others.
