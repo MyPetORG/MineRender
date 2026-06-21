@@ -2,6 +2,7 @@
 import { resolveModel } from "../formats/model";
 import { elementsToGeometries } from "../formats/elements";
 import { structureToModels, schematicToModels } from "../formats/nbt";
+import { normalizeName } from "../assets/source";
 import type { WorkerRequest, WorkerResponse } from "./protocol";
 
 export async function dispatch(req: WorkerRequest): Promise<WorkerResponse> {
@@ -9,7 +10,10 @@ export async function dispatch(req: WorkerRequest): Promise<WorkerResponse> {
     switch (req.kind) {
       case "resolveModel": {
         const result = await resolveModel(req.name, async (n) => {
-          const json = req.models[n];
+          // Parent refs in real vanilla models carry the "minecraft:" namespace
+          // (e.g. "minecraft:block/cube_all") while the preloaded map is keyed by
+          // normalized names — normalize the lookup so namespaced parents resolve.
+          const json = req.models[normalizeName(n)];
           if (!json) throw new Error(`Missing model in worker payload: ${n}`);
           return json;
         });

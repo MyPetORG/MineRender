@@ -28,6 +28,30 @@ describe("dispatch", () => {
     }
   });
 
+  it("resolves a model whose parent refs use the minecraft: namespace (real CDN models)", async () => {
+    // Real vanilla models reference parents WITH the namespace (e.g. "minecraft:block/cube_all"),
+    // while the preloaded map is keyed by NORMALIZED names. The worker loader must normalize lookups.
+    const cdnModels: Record<string, ModelJson> = {
+      "block/stone": { parent: "minecraft:block/cube_all", textures: { all: "block/stone" } },
+      "block/cube_all": {
+        parent: "minecraft:block/cube",
+        textures: { up: "#all", down: "#all", north: "#all", south: "#all", east: "#all", west: "#all" },
+      },
+      "block/cube": {
+        elements: [
+          { from: [0, 0, 0], to: [16, 16, 16], faces: { up: { texture: "#up" }, down: { texture: "#down" } } },
+        ],
+      },
+    };
+    const res = await dispatch({ id: 9, kind: "resolveModel", name: "block/stone", models: cdnModels });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const resolved = res.result as { textures: Record<string, string>; elements: unknown[] };
+      expect(resolved.elements).toHaveLength(1);
+      expect(resolved.textures.all).toBe("block/stone");
+    }
+  });
+
   it("converts elements to geometries", async () => {
     const res = await dispatch({
       id: 2,
