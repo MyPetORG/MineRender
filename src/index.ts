@@ -20,8 +20,14 @@ export type { ModelRenderOptions, ModelInput } from "./renderers/model/index";
 export { EntityRender } from "./renderers/entity/index";
 export type { EntityRenderOptions, EntityInput } from "./renderers/entity/index";
 
-export { GuiRender } from "./renderers/gui/index";
-export type { GuiRenderOptions, GuiLayer } from "./renderers/gui/index";
+export { GuiRender, recipe } from "./renderers/gui/index";
+export type {
+  GuiRenderOptions,
+  GuiLayer,
+  Recipe,
+  ShapedRecipe,
+  ShapelessRecipe,
+} from "./renderers/gui/index";
 
 export { CombinedRender } from "./renderers/combined/index";
 export type { CombinedRenderOptions } from "./renderers/combined/index";

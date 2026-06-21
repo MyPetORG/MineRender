@@ -6,6 +6,7 @@ import { McAssetCloudSource, type AssetSource } from "../../assets/source";
 import { AssetCache } from "../../assets/cache";
 import { loadTextureImage } from "../../assets/loaders";
 import { GUI_POSITIONS, inventorySlot } from "../../formats/gui";
+import { recipe } from "./recipe";
 import { layoutGui, buildGuiPlane, type GuiLayer } from "./layout";
 
 export interface GuiRenderOptions extends DeepPartial<RenderOptions> {
@@ -82,6 +83,7 @@ export function buildLayerMaterial(canvas: HTMLCanvasElement): THREE.MeshBasicMa
 export class GuiRender extends Render {
   static readonly Positions = GUI_POSITIONS;
   static readonly inventorySlot = inventorySlot;
+  static readonly recipe = recipe;
 
   protected renderType: RenderType = "gui";
 
