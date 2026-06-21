@@ -4,10 +4,23 @@ import * as THREE from "three";
 import { buildSkinGeometry } from "../../../src/renderers/skin/geometry";
 
 describe("buildSkinGeometry", () => {
-  it("creates a group containing all six skin parts", () => {
+  it("creates a group with the six base parts plus their overlay layers", () => {
     const group = buildSkinGeometry(false);
     const names = group.children.map((c) => c.name).sort();
-    expect(names).toEqual(["body", "head", "leftArm", "leftLeg", "rightArm", "rightLeg"]);
+    expect(names).toEqual([
+      "body",
+      "bodyOverlay",
+      "head",
+      "headOverlay",
+      "leftArm",
+      "leftArmOverlay",
+      "leftLeg",
+      "leftLegOverlay",
+      "rightArm",
+      "rightArmOverlay",
+      "rightLeg",
+      "rightLegOverlay",
+    ]);
   });
 
   it("each part mesh carries a uv attribute", () => {

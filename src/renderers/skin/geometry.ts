@@ -1,7 +1,13 @@
 // src/renderers/skin/geometry.ts
 import * as THREE from "three";
 import { SKIN_PARTS } from "../../formats/skinLayout";
-import { SKIN_POSITIONS, scaleUv, type FacePositions, type UvBox } from "../../formats/uv";
+import {
+  SKIN_POSITIONS,
+  SKIN_OVERLAY_POSITIONS,
+  scaleUv,
+  type FacePositions,
+  type UvBox,
+} from "../../formats/uv";
 
 // BoxGeometry faces are ordered +x, -x, +y, -y, +z, -z. With the model facing the
 // camera (face on +z), the player's RIGHT side is on -x (camera's left) and LEFT on +x.
@@ -26,19 +32,42 @@ function applyUv(geometry: THREE.BoxGeometry, faces: FacePositions): void {
   uv.needsUpdate = true;
 }
 
+// How much larger each second-layer box is than its base part (total, split across both
+// sides). Keeps the overlay just outside the base so it doesn't z-fight.
+const OVERLAY_INFLATE = 0.5;
+
+function buildPartMesh(
+  name: string,
+  size: [number, number, number],
+  position: [number, number, number],
+  faces: FacePositions,
+): THREE.Mesh {
+  const geometry = new THREE.BoxGeometry(size[0], size[1], size[2]);
+  applyUv(geometry, faces);
+  const material = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.5 });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = name;
+  mesh.position.set(...position);
+  return mesh;
+}
+
 export function buildSkinGeometry(slim: boolean): THREE.Group {
   const group = new THREE.Group();
   for (const part of SKIN_PARTS) {
     const [w, h, d] = part.size;
     const armW = slim && (part.name === "leftArm" || part.name === "rightArm") ? 3 : w;
-    const geometry = new THREE.BoxGeometry(armW, h, d);
-    const positions = SKIN_POSITIONS[part.name];
-    applyUv(geometry, positions);
-    const material = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.5 });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = part.name;
-    mesh.position.set(...part.position);
-    group.add(mesh);
+    // Base layer.
+    group.add(buildPartMesh(part.name, [armW, h, d], part.position, SKIN_POSITIONS[part.name]));
+    // Second/overlay layer (hat, jacket, sleeves, trousers): same position, slightly inflated,
+    // transparent so the base shows through where the overlay texture is empty.
+    group.add(
+      buildPartMesh(
+        `${part.name}Overlay`,
+        [armW + OVERLAY_INFLATE, h + OVERLAY_INFLATE, d + OVERLAY_INFLATE],
+        part.position,
+        SKIN_OVERLAY_POSITIONS[part.name],
+      ),
+    );
   }
   return group;
 }

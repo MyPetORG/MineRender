@@ -91,3 +91,36 @@ export const SKIN_POSITIONS: Record<
     back: { x: 28, y: 52, w: 4, h: 12 },
   },
 };
+
+type SkinPartName = keyof typeof SKIN_POSITIONS;
+
+// Where each part's second/overlay layer lives in the 64x64 texture, expressed as the
+// pixel offset added to the base region (hat = head+(32,0), jacket = body+(0,16), …).
+const OVERLAY_OFFSET: Record<SkinPartName, [number, number]> = {
+  head: [32, 0],
+  body: [0, 16],
+  rightArm: [0, 16],
+  leftArm: [16, 0],
+  rightLeg: [0, 16],
+  leftLeg: [-16, 0],
+};
+
+function offsetFaces(faces: FacePositions, dx: number, dy: number): FacePositions {
+  const o = (b: UvBox): UvBox => ({ ...b, x: b.x + dx, y: b.y + dy });
+  return {
+    left: o(faces.left),
+    right: o(faces.right),
+    top: o(faces.top),
+    bottom: o(faces.bottom),
+    front: o(faces.front),
+    back: o(faces.back),
+  };
+}
+
+/** Second-layer (hat/jacket/sleeve/trouser) UV regions, derived from the base regions. */
+export const SKIN_OVERLAY_POSITIONS = Object.fromEntries(
+  (Object.keys(SKIN_POSITIONS) as SkinPartName[]).map((k) => [
+    k,
+    offsetFaces(SKIN_POSITIONS[k], OVERLAY_OFFSET[k][0], OVERLAY_OFFSET[k][1]),
+  ]),
+) as Record<SkinPartName, FacePositions>;
