@@ -26,7 +26,7 @@ export type { GuiRenderOptions, GuiLayer } from "./renderers/gui/index";
 export { CombinedRender } from "./renderers/combined/index";
 export type { CombinedRenderOptions } from "./renderers/combined/index";
 
-export { parseNbt, structureToModels, schematicToModels } from "./formats/nbt";
+export { parseNbt, loadNbt, structureToModels, schematicToModels } from "./formats/nbt";
 export type { BlockPlacement, NbtRoot } from "./formats/nbt";
 
 export { McAssetCloudSource } from "./assets/source";

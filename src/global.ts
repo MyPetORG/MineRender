@@ -11,4 +11,4 @@ export { GuiRender } from "./renderers/gui/index";
 export { CombinedRender } from "./renderers/combined/index";
 
 export { McAssetCloudSource } from "./assets/source";
-export { parseNbt, structureToModels, schematicToModels } from "./formats/nbt";
+export { parseNbt, loadNbt, structureToModels, schematicToModels } from "./formats/nbt";

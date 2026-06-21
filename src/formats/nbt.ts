@@ -34,6 +34,28 @@ export async function parseNbt(raw: Uint8Array): Promise<NbtRoot> {
   return (await read(raw)).data as NbtRoot;
 }
 
+/** Anything {@link loadNbt} can read NBT from. */
+export type NbtInput = string | Uint8Array | ArrayBuffer | Blob;
+
+/**
+ * Load and parse NBT from a URL (fetched), a File/Blob (read), an ArrayBuffer, or raw bytes —
+ * the convenience wrapper around {@link parseNbt} (v1's ModelConverter.loadNBT {url}/{file}/{raw}).
+ */
+export async function loadNbt(input: NbtInput): Promise<NbtRoot> {
+  let raw: Uint8Array;
+  if (typeof input === "string") {
+    raw = new Uint8Array(await (await fetch(input)).arrayBuffer());
+  } else if (input instanceof Uint8Array) {
+    raw = input;
+  } else if (input instanceof ArrayBuffer) {
+    raw = new Uint8Array(input);
+  } else {
+    // File/Blob (duck-typed so it works without a global Blob)
+    raw = new Uint8Array(await input.arrayBuffer());
+  }
+  return parseNbt(raw);
+}
+
 /**
  * Special-case block names whose rendered blockstate isn't the literal block
  * name + variant string. Ported verbatim from v1 `modelConverter.js`
