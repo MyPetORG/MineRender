@@ -1,0 +1,19 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": [
+    "src/index.ts",
+    "src/renderers/skin/index.ts",
+    "src/renderers/model/index.ts",
+    "src/renderers/entity/index.ts",
+    "src/renderers/gui/index.ts",
+    "src/renderers/combined/index.ts"
+  ],
+  "out": "docs/api",
+  "tsconfig": "tsconfig.json",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "excludeExternals": true,
+  "readme": "README.md",
+  "name": "MineRender v2 API",
+  "exclude": ["**/*.test.ts", "**/*.spec.ts", "test/**"]
+}
