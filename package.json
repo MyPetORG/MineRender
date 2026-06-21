@@ -35,6 +35,7 @@
   "scripts": {
     "dev": "vite --config site/vite.config.ts",
     "build": "vite build && vite build --config vite.iife.config.ts && tsc -p tsconfig.build.json --emitDeclarationOnly",
+    "build:site": "vite build --config site/vite.config.ts",
     "build:iife": "vite build --config vite.iife.config.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
