@@ -38,6 +38,12 @@ export interface RenderOptions {
   showAxes: boolean;
   showGrid: boolean;
   enableStats: boolean;
+  /**
+   * Supersample anti-aliasing via an EffectComposer + SSAARenderPass (v1 parity). Off by default —
+   * the renderer already uses MSAA (`antialias: true`); enable for the smoothest geometry edges at
+   * the cost of rendering the scene several times per frame.
+   */
+  ssaa: boolean;
 }
 
 /** Tagged onto every scene object so CombinedRender can manage by type. */

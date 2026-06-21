@@ -3,6 +3,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { OBJExporter } from "three/addons/exporters/OBJExporter.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { PLYExporter } from "three/addons/exporters/PLYExporter.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { SSAARenderPass } from "three/addons/postprocessing/SSAARenderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import Stats from "three/addons/libs/stats.module.js";
 import type { DeepPartial, RenderOptions, RenderType } from "./types";
 import { DEFAULT_OPTIONS, mergeOptions } from "./options";
@@ -17,6 +20,8 @@ export abstract class Render {
   protected camera!: THREE.Camera;
   protected renderer?: THREE.WebGLRenderer;
   protected controls?: OrbitControls;
+  /** Post-processing composer for SSAA; present only when options.ssaa is enabled. */
+  private composer?: EffectComposer;
 
   /** True once attachTo() has pointed this render at another render's scene/camera/renderer. */
   protected attached = false;
@@ -93,6 +98,19 @@ export abstract class Render {
     this.renderer.setSize(width, height);
     this.element.appendChild(this.renderer.domElement);
 
+    // Optional SSAA: route rendering through an EffectComposer that supersamples the scene
+    // (renders it several times per frame, jittered) for the smoothest geometry edges. The
+    // SSAARenderPass holds the scene/camera by reference, so it always draws the current scene.
+    // OutputPass performs the final colour-space conversion to the canvas.
+    if (this.options.ssaa) {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.setSize(width, height);
+      const ssaaPass = new SSAARenderPass(this.scene, this.camera);
+      ssaaPass.unbiased = true;
+      this.composer.addPass(ssaaPass);
+      this.composer.addPass(new OutputPass());
+    }
+
     if (this.options.showAxes) this.scene.add(new THREE.AxesHelper(16));
     if (this.options.showGrid) this.scene.add(new THREE.GridHelper(32, 32));
 
@@ -134,6 +152,7 @@ export abstract class Render {
     const h = height ?? this.element.clientHeight;
     if (w <= 0 || h <= 0) return;
     this.renderer.setSize(w, h);
+    this.composer?.setSize(w, h);
     if (this.camera instanceof THREE.PerspectiveCamera) {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
@@ -195,7 +214,8 @@ export abstract class Render {
       this.stats?.begin();
       this.controls?.update();
       for (const update of this.frameUpdaters) update(now);
-      if (this.renderer) this.renderer.render(this.scene, this.camera);
+      if (this.composer) this.composer.render();
+      else if (this.renderer) this.renderer.render(this.scene, this.camera);
       this.stats?.end();
     };
     this.frameHandle = requestAnimationFrame(loop);
@@ -284,6 +304,7 @@ export abstract class Render {
     // (that would kill the shared renderer for all siblings). The host (CombinedRender)
     // disposes the renderer once in its own dispose(), where attached=false.
     if (!this.attached) {
+      this.composer?.dispose();
       this.renderer?.dispose();
       this.renderer?.domElement.remove();
     }

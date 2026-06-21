@@ -20,6 +20,8 @@ describe("Render base", () => {
     expect(r.options.camera.x).toBe(5);
     expect(r.options.showAxes).toBe(true);
     expect(r.options.controls.zoom).toBe(true);
+    expect(r.options.ssaa).toBe(false); // SSAA is opt-in (MSAA is on by default)
+    expect(new TestRender({ ssaa: true }, undefined).options.ssaa).toBe(true);
   });
 
   it("tags added objects with the renderType", () => {
