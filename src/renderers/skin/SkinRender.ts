@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { Render } from "../../core/Render";
 import type { RenderOptions, RenderType, DeepPartial } from "../../core/types";
 import { buildSkinGeometry } from "./geometry";
+import { detectSlim } from "./slim";
 
 export interface SkinRenderOptions extends DeepPartial<RenderOptions> {
   slim?: boolean;
@@ -12,7 +13,8 @@ export interface SkinRenderOptions extends DeepPartial<RenderOptions> {
 
 export class SkinRender extends Render {
   protected renderType: RenderType = "skin";
-  private readonly slim: boolean;
+  // undefined → auto-detect slim/classic from the texture; a boolean forces the model.
+  private readonly slimOption: boolean | undefined;
   private initialized = false;
 
   constructor(options: SkinRenderOptions = {}, element?: HTMLElement) {
@@ -21,7 +23,7 @@ export class SkinRender extends Render {
       { camera: { x: 20, y: 25, z: 30, target: [0, 0, 0], type: "perspective" } },
       element,
     );
-    this.slim = options.slim ?? false;
+    this.slimOption = options.slim;
   }
 
   /** Remove and free only this renderer's skin objects; preserves camera/light/renderer. */
@@ -60,8 +62,9 @@ export class SkinRender extends Render {
       this.disposeSkinMeshes();
     }
 
-    const texture = await this.toTexture(skin);
-    const group = buildSkinGeometry(this.slim);
+    const { image, slim } = await this.loadSkinImage(skin);
+    const texture = this.makeTexture(image);
+    const group = buildSkinGeometry(slim);
     group.traverse((obj) => {
       if (obj instanceof THREE.Mesh) (obj.material as THREE.MeshBasicMaterial).map = texture;
     });
@@ -75,16 +78,42 @@ export class SkinRender extends Render {
     super.dispose();
   }
 
-  private async toTexture(skin: string | ImageBitmap | HTMLImageElement): Promise<THREE.Texture> {
-    let image: ImageBitmap | HTMLImageElement;
-    if (typeof skin === "string") {
-      const blob = await (await fetch(skin)).blob();
-      // flipY orientation: THREE.Texture ignores `.flipY` for ImageBitmap, so bake it in
-      // to match the flipY:true convention the skin UV layout assumes.
-      image = await createImageBitmap(blob, { imageOrientation: "flipY" });
-    } else {
-      image = skin;
+  /**
+   * Load the skin image and decide the model width. For URL skins we sample the (unflipped)
+   * pixels to auto-detect slim/classic when the `slim` option wasn't given; the texture image
+   * itself is loaded flipY (THREE.Texture ignores `.flipY` for ImageBitmap). Direct image
+   * inputs can't be reliably sampled, so they use the `slim` option (default classic).
+   */
+  private async loadSkinImage(
+    skin: string | ImageBitmap | HTMLImageElement,
+  ): Promise<{ image: ImageBitmap | HTMLImageElement; slim: boolean }> {
+    if (typeof skin !== "string") {
+      return { image: skin, slim: this.slimOption ?? false };
     }
+    const blob = await (await fetch(skin)).blob();
+    let slim = this.slimOption ?? false;
+    if (this.slimOption === undefined) {
+      const probe = await createImageBitmap(blob); // unflipped, for pixel sampling
+      slim = this.detectSlimFromBitmap(probe);
+      probe.close();
+    }
+    const image = await createImageBitmap(blob, { imageOrientation: "flipY" });
+    return { image, slim };
+  }
+
+  private detectSlimFromBitmap(bmp: ImageBitmap): boolean {
+    if (typeof document === "undefined") return false;
+    const canvas = document.createElement("canvas");
+    canvas.width = bmp.width;
+    canvas.height = bmp.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return false;
+    ctx.drawImage(bmp, 0, 0);
+    const data = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+    return detectSlim((x, y) => data[(y * bmp.width + x) * 4 + 3] ?? 0, bmp.height);
+  }
+
+  private makeTexture(image: ImageBitmap | HTMLImageElement): THREE.Texture {
     const texture = new THREE.Texture(image as unknown as HTMLImageElement);
     texture.magFilter = THREE.NearestFilter;
     texture.minFilter = THREE.NearestFilter;
