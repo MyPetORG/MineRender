@@ -1,7 +1,8 @@
-// Showcase for the recently-added capabilities (core: shadows, SSAA, lifecycle events;
-// model: per-instance visibility, item-display poses, water/lava). Always loads real CDN
-// assets — there is no hermetic/e2e variant for this page.
+// Showcase for the recently-added capabilities (core: shadows, SSAA, lifecycle events; model:
+// per-instance visibility, item-display poses, water/lava; skin: by username/UUID, toggleSkinPart).
+// Always loads real CDN/skin assets — there is no hermetic/e2e variant for this page.
 import { ModelRender } from "minerender/model";
+import { SkinRender } from "minerender/skin";
 import { parseNbt, structureToModels } from "minerender";
 
 const STRUCTURE_NBT =
@@ -188,5 +189,46 @@ export async function mountFeatures(container: HTMLElement): Promise<void> {
       cv,
     );
     await r.render(["grass_block"]);
+  }
+
+  const skinCam = { x: 18, y: -4, z: 52, target: [0, -4, 0] as [number, number, number] };
+
+  // 7 — Skins by username / UUID
+  {
+    const c = card(
+      container,
+      "Skins by username or UUID",
+      'A bare <code>render("Notch")</code> resolves a username or UUID to the player\'s skin (via mc-heads.net). Direct URLs and ImageBitmaps still work too. Left: by username. Right: by UUID (jeb_).',
+    );
+    await new SkinRender(
+      { controls: { autoRotate: true }, camera: skinCam },
+      canvasEl(c, 49),
+    ).render("Notch");
+    await new SkinRender(
+      { controls: { autoRotate: true }, camera: skinCam },
+      canvasEl(c, 49),
+    ).render({ uuid: "853c80ef-3c37-49fd-aa49-938b674adae6" });
+  }
+
+  // 8 — toggleSkinPart (interactive)
+  {
+    const c = card(
+      container,
+      "Toggle skin parts",
+      "<code>toggleSkinPart(name, visible)</code> shows/hides a body part or its second layer — untick a box to hide that part.",
+    );
+    const r = new SkinRender({ controls: { autoRotate: true }, camera: skinCam }, canvasEl(c));
+    await r.render("Notch");
+    c.appendChild(document.createElement("br"));
+    for (const part of ["headOverlay", "bodyOverlay", "leftArm", "rightLeg", "cape"]) {
+      const label = document.createElement("label");
+      label.style.cssText = "margin-right:1rem;cursor:pointer";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = true;
+      cb.onchange = () => r.toggleSkinPart(part, cb.checked);
+      label.append(cb, document.createTextNode(` ${part}`));
+      c.appendChild(label);
+    }
   }
 }
