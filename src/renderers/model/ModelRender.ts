@@ -265,6 +265,9 @@ export class ModelRender extends Render {
         map: texture,
         transparent: true,
         alphaTest: 0.5,
+        // DoubleSide so faces don't disappear when viewed from behind (under the roof /
+        // inside a structure) — otherwise backface culling shows see-through "openings".
+        side: THREE.DoubleSide,
       });
     }
     return materials;
