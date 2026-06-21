@@ -61,4 +61,18 @@ describe("SkinRender", () => {
 
     expect(r.testScene.children).toHaveLength(0);
   });
+
+  it("toggleSkinPart shows/hides a named part and is a no-op for unknown names", () => {
+    const r = new ProbeSkin();
+    const head = new THREE.Mesh();
+    head.name = "head";
+    r.testScene.add(head);
+
+    r.toggleSkinPart("head", false);
+    expect(head.visible).toBe(false);
+    r.toggleSkinPart("head", true);
+    expect(head.visible).toBe(true);
+
+    expect(() => r.toggleSkinPart("cape", false)).not.toThrow(); // not present → no-op
+  });
 });

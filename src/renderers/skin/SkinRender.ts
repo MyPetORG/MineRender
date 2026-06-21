@@ -83,6 +83,16 @@ export class SkinRender extends Render {
     this.dispatchRenderEvent();
   }
 
+  /**
+   * Show or hide a named skin part (v1 parity). Base parts: "head", "body", "rightArm", "leftArm",
+   * "rightLeg", "leftLeg"; their second layers: the same name + "Overlay" (e.g. "headOverlay"); and
+   * "cape". No-op if the part isn't present (e.g. toggling "cape" with no cape loaded).
+   */
+  toggleSkinPart(name: string, visible: boolean): void {
+    const obj = this.scene.getObjectByName(name);
+    if (obj) obj.visible = visible;
+  }
+
   override dispose(): void {
     this.disposeSkinMeshes();
     super.dispose();
