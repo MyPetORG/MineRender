@@ -59,6 +59,12 @@ interface BlockPart {
 export interface ModelRenderOptions extends DeepPartial<RenderOptions> {
   source?: AssetSource;
   useWorker?: boolean;
+  /**
+   * Honour each model's `shade` flag: a `shade:false` element (torches, etc.) skips directional
+   * face shading, matching vanilla. Default false — we shade everything, which makes thin
+   * light-emitting models read as 3D (see the torch). Set true for strict vanilla shading.
+   */
+  respectShade?: boolean;
 }
 
 /**
@@ -174,6 +180,7 @@ export class ModelRender extends Render {
   private readonly instances = new ModelInstanceCache();
   /** Placements per mesh key, kept so setVisibilityAt() can recompose an instance's matrix. */
   private readonly placementsByKey = new Map<string, Placement[]>();
+  private readonly respectShade: boolean;
   private initialized = false;
 
   constructor(options: ModelRenderOptions = {}, element?: HTMLElement) {
@@ -184,6 +191,7 @@ export class ModelRender extends Render {
     );
     this.source = options.source ?? new McAssetCloudSource();
     this.useWorker = options.useWorker ?? true;
+    this.respectShade = options.respectShade ?? false;
     this.client = createModelClient(this.useWorker);
   }
 
@@ -379,8 +387,14 @@ export class ModelRender extends Render {
     if (part.uvlock) applyUvLock(merged.geometry);
     // Directional face shading from the final normals so blocks read as 3D (a fullbright material
     // otherwise renders every face identically — flattening thin shapes like torches). Done via
-    // per-face material colour (portable to software WebGL) rather than vertex colours.
-    return applyShadedMaterials(merged);
+    // per-face material colour (portable to software WebGL) rather than vertex colours. With
+    // respectShade, a model whose every element is shade:false (torches, …) is left fullbright,
+    // matching vanilla.
+    const unshaded =
+      this.respectShade &&
+      resolved.elements.length > 0 &&
+      resolved.elements.every((e) => e.shade === false);
+    return unshaded ? merged : applyShadedMaterials(merged);
   }
 
   /**

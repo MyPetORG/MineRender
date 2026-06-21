@@ -54,4 +54,14 @@ describe("resolveModel", () => {
     const resolved = await resolveModel("block/stone", async (n) => models[n]!);
     expect(resolved.display).toBeUndefined();
   });
+
+  it("preserves an element's shade flag (used by respectShade)", async () => {
+    const m: Record<string, ModelJson> = {
+      "block/torch": {
+        elements: [{ from: [7, 0, 7], to: [9, 10, 9], faces: {}, shade: false }],
+      },
+    };
+    const resolved = await resolveModel("block/torch", async (n) => m[n]!);
+    expect(resolved.elements[0]!.shade).toBe(false);
+  });
 });

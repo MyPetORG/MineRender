@@ -16,6 +16,8 @@ export interface ModelElement {
   to: [number, number, number];
   faces: Record<string, ModelFace>;
   rotation?: ElementRotation;
+  /** Whether the element gets directional face shading (default true). Torches etc. set false. */
+  shade?: boolean;
 }
 /** One item-display pose (gui, ground, fixed, thirdperson/firstperson hands, head). Degrees. */
 export interface ModelDisplayTransform {
