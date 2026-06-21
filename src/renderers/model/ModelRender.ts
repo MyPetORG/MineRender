@@ -65,40 +65,33 @@ function applyBlockRotation(geometry: THREE.BufferGeometry, xDeg: number, yDeg: 
   if (yDeg) geometry.rotateY(THREE.MathUtils.degToRad(-yDeg));
 }
 
-// The 4 verts of a BoxGeometry face, ordered clockwise around the quad (TL,TR,BR,BL).
-// applyFaceUv writes base+0=TL, +1=TR, +2=BL, +3=BR, so the CW ring is offsets [0,1,3,2].
-const FACE_RING = [0, 1, 3, 2];
-
-/** Rotate a single face's texture by steps×90° by cyclically permuting its 4 corner UVs. */
-function rotateFaceUv(uv: THREE.BufferAttribute, base: number, steps: number): void {
-  const s = ((steps % 4) + 4) % 4;
-  if (s === 0) return;
-  const ring = FACE_RING.map((o) => [uv.getX(base + o), uv.getY(base + o)] as [number, number]);
-  for (let i = 0; i < 4; i++) {
-    const src = ring[(i + s) % 4]!;
-    uv.setXY(base + FACE_RING[i]!, src[0], src[1]);
-  }
-}
-
 /**
- * uvlock: counter-rotate the texture on the faces that spin in their own plane under the
- * blockstate rotation, so the texture stays world-aligned. A Y rotation spins the up/down
- * faces; an X rotation spins the east/west faces. Each element is a 24-vert BoxGeometry with
- * faces in order +x,-x,+y,-y,+z,-z; the UV attribute is untouched by applyBlockRotation.
+ * uvlock: keep the texture world-aligned after the block rotation by RE-PROJECTING the UVs of
+ * each horizontal (up/down) face from its post-rotation world XZ position, rather than rotating
+ * the existing UVs. Re-projection (unlike a corner permutation) handles partial / non-square
+ * faces — e.g. a stair tread is 16×8, which a permutation would stretch. Must run AFTER
+ * applyBlockRotation (it reads the rotated position + normal attributes). The model space is
+ * centred on the origin (−8..8), and faces map their texture across the block's footprint.
+ *
+ * Limitation: this assumes a face's texture maps 1:1 to the block footprint (true for vanilla
+ * blocks/stairs). Only up/down faces are re-projected — that covers Y rotations (stairs, logs)
+ * and the up/down swap of an X-flip; vertical faces stay upright and keep their model UVs.
  */
-function applyUvLock(geometry: THREE.BufferGeometry, xDeg: number, yDeg: number): void {
+function applyUvLock(geometry: THREE.BufferGeometry): void {
+  const pos = geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
+  const nor = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
   const uv = geometry.getAttribute("uv") as THREE.BufferAttribute | undefined;
-  if (!uv) return;
-  const ySteps = Math.round(yDeg / 90);
-  const xSteps = Math.round(xDeg / 90);
-  for (let base = 0; base + 24 <= uv.count; base += 24) {
-    if (ySteps) {
-      rotateFaceUv(uv, base + 8, ySteps); // up (+y)
-      rotateFaceUv(uv, base + 12, -ySteps); // down (-y)
-    }
-    if (xSteps) {
-      rotateFaceUv(uv, base + 0, xSteps); // east (+x)
-      rotateFaceUv(uv, base + 4, -xSteps); // west (-x)
+  if (!pos || !nor || !uv) return;
+  // Each face is 4 consecutive verts (BoxGeometry, possibly several merged elements).
+  for (let i = 0; i + 4 <= pos.count; i += 4) {
+    const ny = nor.getY(i);
+    if (Math.abs(ny) < 0.9) continue; // only horizontal (up/down) faces
+    const up = ny > 0;
+    for (let k = 0; k < 4; k++) {
+      const vi = i + k;
+      const u = (pos.getX(vi) + 8) / 16;
+      const w = (pos.getZ(vi) + 8) / 16;
+      uv.setXY(vi, u, up ? 1 - w : w);
     }
   }
   uv.needsUpdate = true;
@@ -201,7 +194,7 @@ export class ModelRender extends Render {
       applyBlockRotation(merged.geometry, bs.x, bs.y);
       // uvlock: keep the texture world-aligned by counter-rotating the UVs of the faces
       // that spin in their own plane under the rotation.
-      if (bs.uvlock) applyUvLock(merged.geometry, bs.x, bs.y);
+      if (bs.uvlock) applyUvLock(merged.geometry);
       const instanced = buildInstancedMesh(merged.geometry, merged.materials, placements);
       this.instances.set(key, instanced);
       this.addToScene(instanced);
