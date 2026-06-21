@@ -13,6 +13,7 @@ export interface SkinRenderOptions extends DeepPartial<RenderOptions> {
 export class SkinRender extends Render {
   protected renderType: RenderType = "skin";
   private readonly slim: boolean;
+  private initialized = false;
 
   constructor(options: SkinRenderOptions = {}, element?: HTMLElement) {
     super(
@@ -23,16 +24,40 @@ export class SkinRender extends Render {
     this.slim = options.slim ?? false;
   }
 
+  /** Remove and free only this renderer's skin objects; preserves camera/light/renderer. */
+  private disposeSkinMeshes(): void {
+    for (const child of [...this.scene.children]) {
+      if (child.userData.renderType !== "skin") continue;
+      this.scene.remove(child);
+      child.traverse((node) => {
+        if (node instanceof THREE.Mesh) {
+          node.geometry?.dispose();
+          const mat = node.material as THREE.Material | THREE.Material[] | undefined;
+          const mats = Array.isArray(mat) ? mat : mat ? [mat] : [];
+          for (const m of mats) {
+            const mm = m as THREE.MeshBasicMaterial;
+            if (mm.map) mm.map.dispose();
+            m.dispose();
+          }
+        }
+      });
+    }
+  }
+
   async render(skin: string | ImageBitmap | HTMLImageElement): Promise<void> {
     if (this.attached) {
-      // Attached path: clear prior skin-tagged meshes in the shared scene, then re-add.
+      // Attached path: clear only this type's prior meshes in the shared scene.
       // Do NOT call initScene() (scene/camera/renderer already shared from the host).
       // Do NOT add a light (CombinedRender adds one shared ambient light).
       // Do NOT call start() (host runs the rAF loop).
-      this.clearScene(true);
-    } else {
+      this.disposeSkinMeshes();
+    } else if (!this.initialized) {
       this.initScene();
+      this.initialized = true;
+      // Add ambient light without tagging renderType so it survives re-render clears.
       this.scene.add(new THREE.AmbientLight(0xffffff, 1));
+    } else {
+      this.disposeSkinMeshes();
     }
 
     const texture = await this.toTexture(skin);
@@ -43,6 +68,11 @@ export class SkinRender extends Render {
     this.addToScene(group);
 
     if (!this.attached) this.start();
+  }
+
+  override dispose(): void {
+    this.disposeSkinMeshes();
+    super.dispose();
   }
 
   private async toTexture(skin: string | ImageBitmap | HTMLImageElement): Promise<THREE.Texture> {
