@@ -53,8 +53,52 @@ export function applyFaceUv(box: THREE.BoxGeometry, geo: ElementGeometry): void 
   uvAttr.needsUpdate = true;
 }
 
-// Shared singleton — never dispose(); use isPlaceholderMaterial() to skip it.
-const PLACEHOLDER = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 });
+/**
+ * Bake Minecraft-style directional face shading into a per-vertex `color` attribute, derived
+ * from each face's FINAL (post-rotation) normal: top 1.0, bottom 0.5, north/south 0.8,
+ * east/west 0.6 (the vanilla `net.minecraft...FaceBakery` constants). Paired with
+ * `material.vertexColors`, this is what gives flat blocks their 3D form — without it a
+ * fullbright `MeshBasicMaterial` shades every face identically, so a thin shape like a torch's
+ * 2×2 column reads as a flat 2D cutout (adjacent faces have no brightness difference to reveal
+ * the edge). Applied to ALL faces (we intentionally ignore the model's `shade:false`, e.g. on
+ * torches, so light-emitting blocks still read as 3D in a render).
+ */
+export function applyDirectionalShading(geometry: THREE.BufferGeometry): void {
+  const nor = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
+  if (!nor) return;
+  const n = nor.count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const nx = nor.getX(i);
+    const ny = nor.getY(i);
+    const nz = nor.getZ(i);
+    let s: number;
+    if (ny >= 0.5)
+      s = 1.0; // up
+    else if (ny <= -0.5)
+      s = 0.5; // down
+    else if (Math.abs(nx) >= Math.abs(nz))
+      s = 0.6; // east/west
+    else s = 0.8; // north/south
+    col[i * 3] = s;
+    col[i * 3 + 1] = s;
+    col[i * 3 + 2] = s;
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(col, 3));
+}
+
+// Shared singleton for faces a model leaves undefined (BoxGeometry always has 6 faces, but a
+// model may define fewer — e.g. a torch's crossed planes define only 2 faces each). It must be
+// fully inert: colorWrite:false (draws nothing) AND depthWrite:false. Without depthWrite:false
+// an opacity-0 face still writes the depth buffer and occludes real geometry behind it — which
+// flattens models like the torch, whose center box would otherwise carve into the cross planes.
+// Never dispose(); use isPlaceholderMaterial() to skip it.
+const PLACEHOLDER = new THREE.MeshBasicMaterial({
+  transparent: true,
+  opacity: 0,
+  colorWrite: false,
+  depthWrite: false,
+});
 
 export function isPlaceholderMaterial(m: THREE.Material): boolean {
   return m === PLACEHOLDER;

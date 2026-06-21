@@ -19,6 +19,7 @@ import {
   type DistributiveOmit,
 } from "../../workers/client";
 import {
+  applyDirectionalShading,
   biomeTint,
   buildModelGroup,
   isPlaceholderMaterial,
@@ -79,6 +80,24 @@ export function normalizeInput(input: string | ModelInput): ModelInput {
  * Blockstate x/y are CLOCKWISE degrees; Three.js rotations are counter-clockwise
  * (right-handed), so the angle is negated.
  */
+/**
+ * True if every texel is fully opaque. Such textures render in the opaque pass (no
+ * `transparent:true`), which avoids the depth-sorting "x-ray" where instanced opaque blocks
+ * bleed far geometry through near walls. Returns false when pixels can't be inspected.
+ */
+function isFullyOpaque(image: ImageBitmap): boolean {
+  if (typeof document === "undefined") return false;
+  const cv = document.createElement("canvas");
+  cv.width = image.width;
+  cv.height = image.height;
+  const ctx = cv.getContext("2d");
+  if (!ctx) return false;
+  ctx.drawImage(image as unknown as CanvasImageSource, 0, 0);
+  const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+  for (let k = 3; k < d.length; k += 4) if (d[k]! < 255) return false;
+  return true;
+}
+
 function applyBlockRotation(geometry: THREE.BufferGeometry, xDeg: number, yDeg: number): void {
   if (!xDeg && !yDeg) return;
   if (xDeg) geometry.rotateX(THREE.MathUtils.degToRad(-xDeg));
@@ -261,6 +280,9 @@ export class ModelRender extends Render {
     // Bake the blockstate rotation into the geometry (about the origin-centred block).
     applyBlockRotation(merged.geometry, part.x, part.y);
     if (part.uvlock) applyUvLock(merged.geometry);
+    // Bake directional face shading from the final normals so blocks read as 3D (a fullbright
+    // material otherwise renders every face identically — flattening thin shapes like torches).
+    applyDirectionalShading(merged.geometry);
     return merged;
   }
 
@@ -388,13 +410,22 @@ export class ModelRender extends Render {
       texture.minFilter = THREE.NearestFilter;
       texture.needsUpdate = true;
       await this.setupAnimation(texture, image, value);
+      // Render everything in the OPAQUE pass. Cutout textures (leaves, glass, doors, torches)
+      // use alphaTest to discard their transparent texels — a hard cutout, NOT `transparent:true`.
+      // `transparent:true` puts a block in the depth-sorted blend pass, where instanced blocks
+      // x-ray each other (you could see through a door/wall at some angles); alphaTest writes
+      // depth normally so nothing x-rays.
+      // FrontSide (backface culling) everywhere — Minecraft's behaviour. Opaque blocks render
+      // in the opaque pass; cutout blocks (torch, leaves, glass, door) use alphaTest as a hard
+      // cutout in the SAME opaque pass — NOT transparent:true, which would depth-sort them and
+      // x-ray near geometry. DoubleSide is wrong here: a torch's 2px billboard planes would each
+      // draw both faces, showing the torch doubled.
+      const opaque = isFullyOpaque(image);
       materials[value] = new THREE.MeshBasicMaterial({
         map: texture,
-        transparent: true,
-        alphaTest: 0.5,
-        // DoubleSide so faces don't disappear when viewed from behind (under the roof /
-        // inside a structure) — otherwise backface culling shows see-through "openings".
-        side: THREE.DoubleSide,
+        // vertexColors carries the baked directional face shading (see applyDirectionalShading).
+        vertexColors: true,
+        ...(opaque ? {} : { alphaTest: 0.5 }),
       });
     }
     return materials;
