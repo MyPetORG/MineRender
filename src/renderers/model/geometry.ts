@@ -9,7 +9,17 @@ import { scaleUv } from "../../formats/uv";
 // v1 mapped that to MC dirs as east,west,up,down,south,north (index.js line 43).
 const FACE_ORDER: FaceDir[] = ["east", "west", "up", "down", "south", "north"];
 
-/** Normalize each face UV (0..16) to 0..1 and write into the box uv attribute. */
+// Per-face texture rotation (model `rotation`: 0/90/180/270, clockwise). The four box-face
+// verts carry texture corners [TL, TR, BL, BR]; each entry says which r=0 corner that vert
+// gets after rotating the texture by step×90° clockwise. Indices into [TL=0,TR=1,BL=2,BR=3].
+const FACE_ROT_PERM: ReadonlyArray<readonly [number, number, number, number]> = [
+  [0, 1, 2, 3], // 0°
+  [2, 0, 3, 1], // 90° CW
+  [3, 2, 1, 0], // 180°
+  [1, 3, 0, 2], // 270° CW
+];
+
+/** Normalize each face UV (0..16) to 0..1, apply face.rotation, write into the box uv attribute. */
 export function applyFaceUv(box: THREE.BoxGeometry, geo: ElementGeometry): void {
   const uvAttr = box.getAttribute("uv") as THREE.BufferAttribute;
   FACE_ORDER.forEach((dir, faceIndex) => {
@@ -27,11 +37,18 @@ export function applyFaceUv(box: THREE.BoxGeometry, geo: ElementGeometry): void 
       16,
       16,
     );
-    // TODO: face.rotation (0/90/180/270) is not yet applied — affects logs/some slabs. Follow-up.
-    uvAttr.setXY(base + 0, u0, 1 - v0);
-    uvAttr.setXY(base + 1, u1, 1 - v0);
-    uvAttr.setXY(base + 2, u0, 1 - v1);
-    uvAttr.setXY(base + 3, u1, 1 - v1);
+    // r=0 corners in vert order [TL, TR, BL, BR].
+    const corners: ReadonlyArray<readonly [number, number]> = [
+      [u0, 1 - v0],
+      [u1, 1 - v0],
+      [u0, 1 - v1],
+      [u1, 1 - v1],
+    ];
+    const perm = FACE_ROT_PERM[(((face.rotation / 90) % 4) + 4) % 4] ?? FACE_ROT_PERM[0]!;
+    for (let i = 0; i < 4; i++) {
+      const c = corners[perm[i]!]!;
+      uvAttr.setXY(base + i, c[0], c[1]);
+    }
   });
   uvAttr.needsUpdate = true;
 }
