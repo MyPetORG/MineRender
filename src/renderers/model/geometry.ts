@@ -200,6 +200,35 @@ export interface MergedGeometry {
 }
 
 /**
+ * Merge geometries while PRESERVING each input's per-face material groups.
+ *
+ * `mergeGeometries(list, true)` is unusable here: it adds exactly ONE group per input geometry
+ * (materialIndex = the input's array index) and discards each BoxGeometry's six internal
+ * face-groups. With per-face materials that collapses every element to a single material —
+ * e.g. a torch's three elements each render with one material, so two of three become the
+ * invisible placeholder and the model degenerates to a single flat plane.
+ *
+ * Instead we merge WITHOUT groups (plain attribute concatenation) and rebuild the groups by
+ * hand, offsetting each input's group starts by the running index count. Inputs must already
+ * carry globally-correct `materialIndex` values on their groups.
+ */
+function mergeGeometriesPreservingGroups(
+  geoList: THREE.BufferGeometry[],
+): THREE.BufferGeometry | null {
+  const merged = mergeGeometries(geoList, /* useGroups */ false);
+  if (!merged) return null;
+  merged.clearGroups();
+  let offset = 0;
+  for (const geo of geoList) {
+    for (const grp of geo.groups) {
+      merged.addGroup(offset + grp.start, grp.count, grp.materialIndex ?? 0);
+    }
+    offset += geo.index ? geo.index.count : (geo.getAttribute("position")?.count ?? 0);
+  }
+  return merged;
+}
+
+/**
  * Merge a group of element meshes into a single geometry + material array.
  * Single-element path reuses the geometry directly (common block case).
  * Multi-element path uses BufferGeometryUtils.mergeGeometries with useGroups=true
@@ -263,7 +292,7 @@ export function mergeGroupGeometry(group: THREE.Group): MergedGeometry {
     }
   }
 
-  const merged = mergeGeometries(geoList, /* useGroups */ true);
+  const merged = mergeGeometriesPreservingGroups(geoList);
   if (!merged) {
     // Fallback: return the first element if merge fails (geoList is non-empty here).
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -294,7 +323,7 @@ export function mergeParts(parts: MergedGeometry[]): MergedGeometry {
     allMaterials.push(...part.materials);
     geoList.push(part.geometry);
   }
-  const merged = mergeGeometries(geoList, /* useGroups */ true);
+  const merged = mergeGeometriesPreservingGroups(geoList);
   // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
   return merged ? { geometry: merged, materials: allMaterials } : valid[0]!;
 }
