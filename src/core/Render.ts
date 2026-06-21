@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { OBJExporter } from "three/addons/exporters/OBJExporter.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { PLYExporter } from "three/addons/exporters/PLYExporter.js";
+import Stats from "three/addons/libs/stats.module.js";
 import type { DeepPartial, RenderOptions, RenderType } from "./types";
 import { DEFAULT_OPTIONS, mergeOptions } from "./options";
 import { applyControlsOptions } from "./controls";
@@ -22,6 +23,11 @@ export abstract class Render {
 
   private running = false;
   private frameHandle = 0;
+  private lastFrameTime = 0;
+  private onScreen = true; // for pauseHidden
+  private stats?: Stats;
+  private intersectionObserver?: IntersectionObserver;
+  private resizeObserver?: ResizeObserver;
 
   constructor(
     options: DeepPartial<RenderOptions> | undefined,
@@ -76,6 +82,51 @@ export abstract class Render {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(...camera.target);
     applyControlsOptions(this.controls, this.options.controls);
+
+    if (this.options.enableStats) {
+      this.stats = new Stats();
+      this.stats.dom.style.position = "absolute";
+      this.element.appendChild(this.stats.dom);
+    }
+
+    // pauseHidden: track on-screen visibility of the canvas so the loop can skip rendering.
+    if (this.options.pauseHidden && typeof IntersectionObserver !== "undefined") {
+      this.intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) this.onScreen = e.isIntersecting;
+        },
+        { threshold: 0 },
+      );
+      this.intersectionObserver.observe(this.renderer.domElement);
+    }
+
+    // Auto-resize the canvas to follow the host element's size.
+    if (typeof ResizeObserver !== "undefined") {
+      this.resizeObserver = new ResizeObserver(() => this.resize());
+      this.resizeObserver.observe(this.element);
+    }
+  }
+
+  /**
+   * Resize the renderer + camera to the given size (defaults to the host element's current
+   * size). Keeps perspective aspect / orthographic frustum in sync.
+   */
+  resize(width?: number, height?: number): void {
+    if (!this.renderer) return;
+    const w = width ?? this.element.clientWidth;
+    const h = height ?? this.element.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    this.renderer.setSize(w, h);
+    if (this.camera instanceof THREE.PerspectiveCamera) {
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+    } else if (this.camera instanceof THREE.OrthographicCamera) {
+      this.camera.left = -w / 2;
+      this.camera.right = w / 2;
+      this.camera.top = h / 2;
+      this.camera.bottom = -h / 2;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   protected addToScene(obj: THREE.Object3D): void {
@@ -94,13 +145,30 @@ export abstract class Render {
   start(): void {
     if (this.running) return;
     this.running = true;
-    const loop = () => {
+    const loop = (now: number) => {
       if (!this.running) return;
       this.frameHandle = requestAnimationFrame(loop);
+
+      // pauseHidden: skip rendering while the canvas is scrolled off-screen or the tab is hidden.
+      if (this.options.pauseHidden && (!this.onScreen || this.isDocumentHidden())) return;
+
+      // frameRateLimit: throttle to at most N renders per second (-1 = uncapped).
+      const limit = this.options.frameRateLimit;
+      if (limit > 0) {
+        if (now - this.lastFrameTime < 1000 / limit) return;
+        this.lastFrameTime = now;
+      }
+
+      this.stats?.begin();
       this.controls?.update();
       if (this.renderer) this.renderer.render(this.scene, this.camera);
+      this.stats?.end();
     };
-    loop();
+    this.frameHandle = requestAnimationFrame(loop);
+  }
+
+  private isDocumentHidden(): boolean {
+    return typeof document !== "undefined" && document.hidden;
   }
 
   stop(): void {
@@ -137,6 +205,9 @@ export abstract class Render {
   dispose(): void {
     this.stop();
     this.controls?.dispose();
+    this.intersectionObserver?.disconnect();
+    this.resizeObserver?.disconnect();
+    this.stats?.dom.remove();
     // An attached child shares the host's renderer — do NOT dispose or remove it here
     // (that would kill the shared renderer for all siblings). The host (CombinedRender)
     // disposes the renderer once in its own dispose(), where attached=false.
