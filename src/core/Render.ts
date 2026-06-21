@@ -11,6 +11,30 @@ import type { DeepPartial, RenderOptions, RenderType } from "./types";
 import { DEFAULT_OPTIONS, mergeOptions } from "./options";
 import { applyControlsOptions } from "./controls";
 
+/**
+ * Build a soft radial-gradient ground texture (opaque-ish centre fading to transparent at the
+ * rim). It backs the shadow's ground plane so the shadow reads even on a dark canvas — a bare
+ * transparent ShadowMaterial only darkens its backdrop, so against black it's invisible; the
+ * faint floor gives it something to darken. Unlit (MeshBasicMaterial), so no lighting balance to
+ * tune. Returns null when there's no DOM (SSR).
+ */
+function makeShadowFloorTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const size = 256;
+  const cv = document.createElement("canvas");
+  cv.width = size;
+  cv.height = size;
+  const ctx = cv.getContext("2d");
+  if (!ctx) return null;
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  g.addColorStop(0, "rgba(188,188,188,0.5)");
+  g.addColorStop(0.55, "rgba(188,188,188,0.42)");
+  g.addColorStop(1, "rgba(188,188,188,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(cv);
+}
+
 export abstract class Render {
   readonly options: RenderOptions;
   readonly element: HTMLElement;
@@ -25,6 +49,7 @@ export abstract class Render {
   /** Shadow infra (present only when options.shadows is enabled). */
   private shadowLight?: THREE.DirectionalLight;
   private shadowGround?: THREE.Mesh;
+  private shadowFloor?: THREE.Mesh;
   private shadowsConfigured = false;
 
   /** True once attachTo() has pointed this render at another render's scene/camera/renderer. */
@@ -168,9 +193,28 @@ export abstract class Render {
     this.scene.add(light, light.target);
     this.shadowLight = light;
 
+    // Faint visible floor (drawn first) so the shadow reads on any backdrop, incl. a dark canvas.
+    const floorTex = makeShadowFloorTexture();
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({
+        map: floorTex,
+        color: floorTex ? 0xffffff : 0xbcbcbc,
+        transparent: true,
+        opacity: floorTex ? 1 : 0.45,
+        depthWrite: false,
+      }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.renderOrder = -1;
+    floor.userData.shadowInfra = true;
+    this.scene.add(floor);
+    this.shadowFloor = floor;
+
+    // ShadowMaterial catcher (drawn over the floor) — darkens it where the shadow falls.
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
-      new THREE.ShadowMaterial({ opacity: 0.3 }),
+      new THREE.ShadowMaterial({ opacity: 0.4, depthWrite: false }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -203,9 +247,12 @@ export abstract class Render {
     const size = box.getSize(new THREE.Vector3());
     const maxDim = Math.max(size.x, size.y, size.z) || 16;
 
-    // Ground just below the content, scaled wide so the shadow never clips its edge.
+    // Ground just below the content, scaled wide so the shadow never clips its edge; the visible
+    // floor sits a hair lower and is sized so the shadow falls within its faded disc.
     this.shadowGround.position.set(center.x, box.min.y - 0.01, center.z);
     this.shadowGround.scale.set(maxDim * 6, maxDim * 6, 1);
+    this.shadowFloor?.position.set(center.x, box.min.y - 0.02, center.z);
+    this.shadowFloor?.scale.set(maxDim * 5, maxDim * 5, 1);
 
     // Light high and to the back-left so the shadow falls forward-right, toward the default
     // camera side (+x/+z) rather than hiding behind the model.
@@ -394,8 +441,13 @@ export abstract class Render {
     // disposes the renderer once in its own dispose(), where attached=false.
     if (!this.attached) {
       this.composer?.dispose();
-      this.shadowGround?.geometry.dispose();
-      (this.shadowGround?.material as THREE.Material | undefined)?.dispose();
+      for (const m of [this.shadowGround, this.shadowFloor]) {
+        if (!m) continue;
+        m.geometry.dispose();
+        const mat = m.material as THREE.MeshBasicMaterial | THREE.Material;
+        (mat as THREE.MeshBasicMaterial).map?.dispose();
+        mat.dispose();
+      }
       this.renderer?.dispose();
       this.renderer?.domElement.remove();
     }
