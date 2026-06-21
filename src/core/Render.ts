@@ -1,5 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { OBJExporter } from "three/addons/exporters/OBJExporter.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { PLYExporter } from "three/addons/exporters/PLYExporter.js";
 import type { DeepPartial, RenderOptions, RenderType } from "./types";
 import { DEFAULT_OPTIONS, mergeOptions } from "./options";
 import { applyControlsOptions } from "./controls";
@@ -109,6 +112,26 @@ export abstract class Render {
     if (!this.renderer) return "";
     if (!trim) return this.renderer.domElement.toDataURL(mime);
     return this.renderer.domElement.toDataURL(mime); // trim implemented in a later renderer task
+  }
+
+  /** Export the scene as a Wavefront OBJ string. */
+  toObj(): string {
+    return new OBJExporter().parse(this.scene);
+  }
+
+  /**
+   * Export the scene as glTF. Resolves to an ArrayBuffer when `options.binary` is true (.glb),
+   * otherwise to the glTF JSON object (.gltf).
+   */
+  toGLTF(options: Record<string, unknown> = {}): Promise<ArrayBuffer | object> {
+    return new GLTFExporter().parseAsync(this.scene, options) as Promise<ArrayBuffer | object>;
+  }
+
+  /** Export the scene as PLY. Returns an ASCII string, or an ArrayBuffer when `options.binary`. */
+  toPLY(options: Record<string, unknown> = {}): string | ArrayBuffer | null {
+    // PLYExporter fires its onDone callback async (rAF) but also RETURNS the data synchronously.
+    const result = new PLYExporter().parse(this.scene, () => undefined, options as never);
+    return (result ?? null) as string | ArrayBuffer | null;
   }
 
   dispose(): void {
