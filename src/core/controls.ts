@@ -9,6 +9,8 @@ export interface ControlsLike {
   enableZoom: boolean;
   enableRotate: boolean;
   enablePan: boolean;
+  autoRotate: boolean;
+  autoRotateSpeed: number;
 }
 
 /**
@@ -20,4 +22,6 @@ export function applyControlsOptions(controls: ControlsLike, opts: ControlsOptio
   controls.enableZoom = opts.zoom;
   controls.enableRotate = opts.rotate;
   controls.enablePan = opts.pan;
+  controls.autoRotate = opts.autoRotate;
+  controls.autoRotateSpeed = opts.autoRotateSpeed;
 }

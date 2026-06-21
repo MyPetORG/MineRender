@@ -48,7 +48,7 @@ export async function mountCombined(container: HTMLElement): Promise<void> {
   code.textContent = combinedSnippet;
   container.append(canvas, code);
 
-  const combined = new CombinedRender({}, canvas);
+  const combined = new CombinedRender({ controls: { autoRotate: true } }, canvas);
   const skin = new SkinRender({}, canvas);
   const model = new ModelRender(hermetic ? { source: localSource } : {}, canvas);
 

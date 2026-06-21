@@ -29,7 +29,10 @@ export async function mountModel(container: HTMLElement): Promise<void> {
   const code = document.createElement("pre");
   code.textContent = modelSnippet;
   container.append(canvas, code);
-  const r = new ModelRender(hermetic ? { source: localSource } : {}, canvas);
+  const r = new ModelRender(
+    { ...(hermetic ? { source: localSource } : {}), controls: { autoRotate: true } },
+    canvas,
+  );
   await r.render(["block/stone"]);
 }
 
@@ -56,7 +59,10 @@ export async function mountStructure(container: HTMLElement): Promise<void> {
   const buf = new Uint8Array(await (await fetch("/nbt/example.nbt")).arrayBuffer());
   const root = await parseNbt(buf);
   const placements = structureToModels(root);
-  const r = new ModelRender(hermetic ? { source: localSource } : {}, canvas);
+  const r = new ModelRender(
+    { ...(hermetic ? { source: localSource } : {}), controls: { autoRotate: true } },
+    canvas,
+  );
   await r.render(
     placements.map((p) => ({ model: p.model, variant: p.variant, offset: p.position })),
   );

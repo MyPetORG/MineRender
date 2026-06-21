@@ -22,6 +22,6 @@ export async function mountSkin(container: HTMLElement): Promise<void> {
   const code = document.createElement("pre");
   code.textContent = skinSnippet;
   container.append(canvas, code);
-  const r = new SkinRender({ slim: false }, canvas);
+  const r = new SkinRender({ slim: false, controls: { autoRotate: true } }, canvas);
   await r.render(skinSrc);
 }

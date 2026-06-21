@@ -2,7 +2,14 @@ import type { DeepPartial, RenderOptions } from "./types";
 
 export const DEFAULT_OPTIONS: RenderOptions = {
   camera: { type: "perspective", x: 20, y: 35, z: 20, target: [0, 0, 0] },
-  controls: { enabled: true, zoom: true, rotate: true, pan: true },
+  controls: {
+    enabled: true,
+    zoom: true,
+    rotate: true,
+    pan: true,
+    autoRotate: false,
+    autoRotateSpeed: 2.0,
+  },
   canvas: { width: undefined, height: undefined },
   frameRateLimit: -1,
   pauseHidden: true,

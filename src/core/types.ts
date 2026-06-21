@@ -18,6 +18,10 @@ export interface ControlsOptions {
   zoom: boolean;
   rotate: boolean;
   pan: boolean;
+  /** Continuously orbit the camera around the target (the spinning showcase look). */
+  autoRotate: boolean;
+  /** Orbit speed when autoRotate is on (OrbitControls.autoRotateSpeed; default 2.0). */
+  autoRotateSpeed: number;
 }
 export interface CanvasOptions {
   width?: number;

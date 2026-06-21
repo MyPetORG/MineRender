@@ -24,6 +24,9 @@ export async function mountEntity(container: HTMLElement): Promise<void> {
   const code = document.createElement("pre");
   code.textContent = entitySnippet;
   container.append(canvas, code);
-  const r = new EntityRender({ source: localSource, showOutlines: false }, canvas);
+  const r = new EntityRender(
+    { source: localSource, showOutlines: false, controls: { autoRotate: true } },
+    canvas,
+  );
   await r.render({ model: "creeper", texture: "creeper/creeper" });
 }
