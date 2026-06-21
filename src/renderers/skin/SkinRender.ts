@@ -79,7 +79,9 @@ export class SkinRender extends Render {
     let image: ImageBitmap | HTMLImageElement;
     if (typeof skin === "string") {
       const blob = await (await fetch(skin)).blob();
-      image = await createImageBitmap(blob);
+      // flipY orientation: THREE.Texture ignores `.flipY` for ImageBitmap, so bake it in
+      // to match the flipY:true convention the skin UV layout assumes.
+      image = await createImageBitmap(blob, { imageOrientation: "flipY" });
     } else {
       image = skin;
     }

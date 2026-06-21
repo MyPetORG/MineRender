@@ -37,7 +37,11 @@ export function loadImage(
   cache?: AssetCache,
 ): Promise<ImageBitmap> {
   const url = source.resolve(path);
-  const run = async () => createImageBitmap(await (await fetchOrThrow(url)).blob());
+  // imageOrientation: "flipY" — THREE.Texture ignores `.flipY` for ImageBitmap sources,
+  // so bake the flip in here to match Three's default (flipY:true) convention that the
+  // renderer UV code assumes. Without it every texture renders vertically misoriented.
+  const run = async () =>
+    createImageBitmap(await (await fetchOrThrow(url)).blob(), { imageOrientation: "flipY" });
   return cache ? cache.get(`img:${url}`, run) : run();
 }
 
