@@ -4,6 +4,9 @@ import { Render } from "../../core/Render";
 import type { RenderOptions, RenderType, DeepPartial } from "../../core/types";
 import { buildSkinGeometry, buildCape } from "./geometry";
 import { detectSlim } from "./slim";
+import { resolveSkinUrl, isSkinSource, type SkinSource } from "./source";
+
+export type { SkinSource };
 
 export interface SkinRenderOptions extends DeepPartial<RenderOptions> {
   slim?: boolean;
@@ -48,7 +51,7 @@ export class SkinRender extends Render {
     }
   }
 
-  async render(skin: string | ImageBitmap | HTMLImageElement): Promise<void> {
+  async render(skin: string | SkinSource | ImageBitmap | HTMLImageElement): Promise<void> {
     if (this.attached) {
       // Attached path: clear only this type's prior meshes in the shared scene.
       // Do NOT call initScene() (scene/camera/renderer already shared from the host).
@@ -106,12 +109,14 @@ export class SkinRender extends Render {
    * inputs can't be reliably sampled, so they use the `slim` option (default classic).
    */
   private async loadSkinImage(
-    skin: string | ImageBitmap | HTMLImageElement,
+    skin: string | SkinSource | ImageBitmap | HTMLImageElement,
   ): Promise<{ image: ImageBitmap | HTMLImageElement; slim: boolean }> {
-    if (typeof skin !== "string") {
+    // A direct image bypasses fetching; a string/SkinSource resolves to a URL (username→mc-heads,
+    // uuid→Crafatar, or a plain URL) which is then fetched.
+    if (typeof skin !== "string" && !isSkinSource(skin)) {
       return { image: skin, slim: this.slimOption ?? false };
     }
-    const blob = await (await fetch(skin)).blob();
+    const blob = await (await fetch(resolveSkinUrl(skin))).blob();
     let slim = this.slimOption ?? false;
     if (this.slimOption === undefined) {
       const probe = await createImageBitmap(blob); // unflipped, for pixel sampling
