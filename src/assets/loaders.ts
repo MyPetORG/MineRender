@@ -3,6 +3,7 @@ import { normalizeName } from "./source";
 import { AssetCache } from "./cache";
 import { AssetLoadError } from "./errors";
 import type { ModelJson } from "../formats/model";
+import type { BlockStateJson } from "../formats/blockstate";
 
 export { AssetLoadError };
 
@@ -29,6 +30,18 @@ export function loadModelJson(
   cache?: AssetCache,
 ): Promise<ModelJson> {
   return loadJson<ModelJson>(source, `/assets/minecraft/models/${normalizeName(name)}.json`, cache);
+}
+
+export function loadBlockState(
+  source: AssetSource,
+  name: string,
+  cache?: AssetCache,
+): Promise<BlockStateJson> {
+  return loadJson<BlockStateJson>(
+    source,
+    `/assets/minecraft/blockstates/${normalizeName(name)}.json`,
+    cache,
+  );
 }
 
 export function loadImage(

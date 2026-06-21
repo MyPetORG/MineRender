@@ -4,8 +4,9 @@ import { Render } from "../../core/Render";
 import type { RenderOptions, RenderType, DeepPartial } from "../../core/types";
 import { McAssetCloudSource, normalizeName, type AssetSource } from "../../assets/source";
 import { AssetCache } from "../../assets/cache";
-import { loadModelJson, loadTextureImage } from "../../assets/loaders";
+import { loadBlockState, loadModelJson, loadTextureImage } from "../../assets/loaders";
 import type { ModelJson, ResolvedModel } from "../../formats/model";
+import { isMultipart, resolveBlockStateVariant } from "../../formats/blockstate";
 import { elementsToGeometries } from "../../formats/elements";
 import {
   createModelClient,
@@ -49,6 +50,19 @@ export function normalizeInput(input: string | ModelInput): ModelInput {
     name = name.slice("item/".length);
   }
   return { ...obj, model: name, type };
+}
+
+/**
+ * Bake a blockstate rotation into a block geometry, about the block centre (8,8,8)
+ * in Minecraft model space. Blockstate x/y are CLOCKWISE degrees; Three.js rotations
+ * are counter-clockwise (right-handed), so the angle is negated.
+ */
+function applyBlockRotation(geometry: THREE.BufferGeometry, xDeg: number, yDeg: number): void {
+  if (!xDeg && !yDeg) return;
+  geometry.translate(-8, -8, -8);
+  if (xDeg) geometry.rotateX(THREE.MathUtils.degToRad(-xDeg));
+  if (yDeg) geometry.rotateY(THREE.MathUtils.degToRad(-yDeg));
+  geometry.translate(8, 8, 8);
 }
 
 export class ModelRender extends Render {
@@ -122,7 +136,19 @@ export class ModelRender extends Render {
       // Zero-placement guard: skip empty groups to avoid count-0 InstancedMesh warnings.
       if (placements.length === 0) continue;
 
-      const resolved = await this.resolveModelFor(input);
+      // Resolve the blockstate variant (model path + rotation). A block that can't be
+      // resolved (multipart blockstate, or a model that 404s) is skipped rather than
+      // aborting the whole structure — so e.g. a village house still renders its walls
+      // even though its glass panes (multipart) are unsupported.
+      const bs = await this.resolveBlockState(input);
+      if (!bs) continue; // multipart / unsupported — skip
+      let resolved: ResolvedModel;
+      try {
+        resolved = await this.resolveModelForPath(bs.modelPath);
+      } catch (err) {
+        console.warn(`[MineRender] skipping ${input.model} (${bs.modelPath}): ${String(err)}`);
+        continue;
+      }
       if (resolved.elements.length === 0) continue;
 
       const materials = await this.loadMaterials(resolved);
@@ -131,6 +157,9 @@ export class ModelRender extends Render {
 
       // Bake group child meshes into one geometry + material array, then instance it.
       const merged = mergeGroupGeometry(group);
+      // Bake the blockstate rotation into the shared geometry (all instances of this
+      // model+variant share it), about the block centre (8,8,8) in model space.
+      applyBlockRotation(merged.geometry, bs.x, bs.y);
       const instanced = buildInstancedMesh(merged.geometry, merged.materials, placements);
       this.instances.set(key, instanced);
       this.addToScene(instanced);
@@ -139,10 +168,29 @@ export class ModelRender extends Render {
     if (!this.attached) this.start();
   }
 
-  // NOTE: blockstate-variant resolution is not yet implemented — the NBT layer computes a variant
-  // string but ModelRender currently resolves by model name only (variant dropped). Deferred.
-  private async resolveModelFor(input: ModelInput): Promise<ResolvedModel> {
-    const path = `${input.type}/${input.model}`;
+  /**
+   * Resolve a block's variant string to a concrete model path + rotation via its
+   * `blockstates/<name>.json`. Returns null when the block is multipart (unsupported,
+   * caller skips). Falls back to the literal `<type>/<model>` path when there is no
+   * blockstate file (items, non-vanilla, or local fixtures without blockstates).
+   */
+  private async resolveBlockState(
+    input: ModelInput,
+  ): Promise<{ modelPath: string; x: number; y: number } | null> {
+    const fallback = { modelPath: `${input.type}/${input.model}`, x: 0, y: 0 };
+    if (input.type !== "block") return fallback;
+    try {
+      const bs = await loadBlockState(this.source, input.model, this.cache);
+      if (isMultipart(bs)) return null;
+      const v = resolveBlockStateVariant(bs, input.variant ?? "");
+      return v ? { modelPath: v.model, x: v.x, y: v.y } : fallback;
+    } catch {
+      // No blockstate file — resolve the model name directly (prior behaviour).
+      return fallback;
+    }
+  }
+
+  private async resolveModelForPath(path: string): Promise<ResolvedModel> {
     // Preload the full parent chain so the worker can resolve without I/O.
     const modelMap: Record<string, ModelJson> = {};
     const collect = async (name: string): Promise<void> => {
