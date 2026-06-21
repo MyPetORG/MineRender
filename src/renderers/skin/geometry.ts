@@ -51,6 +51,46 @@ function buildPartMesh(
   return mesh;
 }
 
+// Cape UV regions in the 64x32 cape texture (the cape box is 10x16x1).
+const CAPE_FACES: FacePositions = {
+  top: { x: 1, y: 0, w: 10, h: 1 },
+  bottom: { x: 11, y: 0, w: 10, h: 1 },
+  left: { x: 11, y: 1, w: 1, h: 16 }, // +x edge
+  right: { x: 0, y: 1, w: 1, h: 16 }, // -x edge
+  front: { x: 12, y: 1, w: 10, h: 16 }, // +z (inner, toward the body)
+  back: { x: 1, y: 1, w: 10, h: 16 }, // -z (outer, decorated)
+};
+
+/** Like applyUv but for the 64x32 cape texture. */
+function applyCapeUv(geometry: THREE.BoxGeometry): void {
+  const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
+  FACE_ORDER.forEach((faceName, faceIndex) => {
+    const [u0, v0, u1, v1] = scaleUv(CAPE_FACES[faceName], 64, 32);
+    const base = faceIndex * 4;
+    uv.setXY(base + 0, u0, 1 - v0);
+    uv.setXY(base + 1, u1, 1 - v0);
+    uv.setXY(base + 2, u0, 1 - v1);
+    uv.setXY(base + 3, u1, 1 - v1);
+  });
+  uv.needsUpdate = true;
+}
+
+/**
+ * Build a cape mesh from a cape texture. Hangs on the body's back (-z), pivoting from the
+ * shoulders and tilting slightly outward, matching the in-game cape pose.
+ */
+export function buildCape(texture: THREE.Texture): THREE.Mesh {
+  const geometry = new THREE.BoxGeometry(10, 16, 1);
+  applyCapeUv(geometry);
+  const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, alphaTest: 0.5 });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = "cape";
+  // Body top-back is at (0, 6, -2). Hang the 16-tall cape from there, tilted ~8° outward.
+  mesh.position.set(0, -2, -2.5);
+  mesh.rotation.x = THREE.MathUtils.degToRad(8);
+  return mesh;
+}
+
 export function buildSkinGeometry(slim: boolean): THREE.Group {
   const group = new THREE.Group();
   for (const part of SKIN_PARTS) {

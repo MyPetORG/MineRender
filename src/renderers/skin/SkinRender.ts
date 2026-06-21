@@ -2,19 +2,20 @@
 import * as THREE from "three";
 import { Render } from "../../core/Render";
 import type { RenderOptions, RenderType, DeepPartial } from "../../core/types";
-import { buildSkinGeometry } from "./geometry";
+import { buildSkinGeometry, buildCape } from "./geometry";
 import { detectSlim } from "./slim";
 
 export interface SkinRenderOptions extends DeepPartial<RenderOptions> {
   slim?: boolean;
-  // cape rendering not yet implemented
-  cape?: boolean;
+  /** URL of a 64x32 cape texture to render on the player's back. */
+  cape?: string;
 }
 
 export class SkinRender extends Render {
   protected renderType: RenderType = "skin";
   // undefined → auto-detect slim/classic from the texture; a boolean forces the model.
   private readonly slimOption: boolean | undefined;
+  private readonly capeUrl: string | undefined;
   private initialized = false;
 
   constructor(options: SkinRenderOptions = {}, element?: HTMLElement) {
@@ -24,6 +25,7 @@ export class SkinRender extends Render {
       element,
     );
     this.slimOption = options.slim;
+    this.capeUrl = options.cape;
   }
 
   /** Remove and free only this renderer's skin objects; preserves camera/light/renderer. */
@@ -68,6 +70,13 @@ export class SkinRender extends Render {
     group.traverse((obj) => {
       if (obj instanceof THREE.Mesh) (obj.material as THREE.MeshBasicMaterial).map = texture;
     });
+
+    if (this.capeUrl) {
+      const blob = await (await fetch(this.capeUrl)).blob();
+      const capeImage = await createImageBitmap(blob, { imageOrientation: "flipY" });
+      group.add(buildCape(this.makeTexture(capeImage)));
+    }
+
     this.addToScene(group);
 
     if (!this.attached) this.start();
