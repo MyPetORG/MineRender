@@ -169,3 +169,29 @@ export function mergeGroupGeometry(group: THREE.Group): MergedGeometry {
 
   return { geometry: merged, materials: allMaterials };
 }
+
+/**
+ * Combine several already-merged part geometries (e.g. the matched parts of a multipart
+ * blockstate — a glass pane's post + sides) into one geometry + material array, remapping
+ * each part's material-group indices into the combined material array.
+ */
+export function mergeParts(parts: MergedGeometry[]): MergedGeometry {
+  const valid = parts.filter((p) => (p.geometry.getAttribute("position")?.count ?? 0) > 0);
+  if (valid.length === 0) return { geometry: new THREE.BufferGeometry(), materials: [] };
+  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+  if (valid.length === 1) return valid[0]!;
+
+  const geoList: THREE.BufferGeometry[] = [];
+  const allMaterials: THREE.Material[] = [];
+  for (const part of valid) {
+    const offset = allMaterials.length;
+    for (const grp of part.geometry.groups) {
+      grp.materialIndex = (grp.materialIndex ?? 0) + offset;
+    }
+    allMaterials.push(...part.materials);
+    geoList.push(part.geometry);
+  }
+  const merged = mergeGeometries(geoList, /* useGroups */ true);
+  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+  return merged ? { geometry: merged, materials: allMaterials } : valid[0]!;
+}

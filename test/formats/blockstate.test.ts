@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   resolveBlockStateVariant,
+  resolveMultipart,
   isMultipart,
   type BlockStateJson,
 } from "../../src/formats/blockstate";
@@ -85,5 +86,51 @@ describe("resolveBlockStateVariant", () => {
 
   it("isMultipart is false for a variants blockstate", () => {
     expect(isMultipart({ variants: { "": { model: "minecraft:block/stone" } } })).toBe(false);
+  });
+});
+
+describe("resolveMultipart", () => {
+  // A glass-pane-style blockstate: an always-on post + one side part per connection.
+  const paneBs: BlockStateJson = {
+    multipart: [
+      { apply: { model: "minecraft:block/glass_pane_post" } },
+      { when: { north: "true" }, apply: { model: "minecraft:block/glass_pane_side" } },
+      { when: { east: "true" }, apply: { model: "minecraft:block/glass_pane_side", y: 90 } },
+      { when: { south: "true" }, apply: { model: "minecraft:block/glass_pane_side", y: 180 } },
+      { when: { west: "true" }, apply: { model: "minecraft:block/glass_pane_side", y: 270 } },
+    ],
+  };
+
+  it("always applies a when-less part and adds parts whose condition matches", () => {
+    const parts = resolveMultipart(paneBs, "east=true,north=true,south=false,west=false");
+    expect(parts.map((p) => `${p.model}@${p.y}`)).toEqual([
+      "block/glass_pane_post@0", // always
+      "block/glass_pane_side@0", // north=true
+      "block/glass_pane_side@90", // east=true
+    ]);
+  });
+
+  it("returns only the post when no connections match", () => {
+    const parts = resolveMultipart(paneBs, "north=false,east=false,south=false,west=false");
+    expect(parts).toHaveLength(1);
+    expect(parts[0]!.model).toBe("block/glass_pane_post");
+  });
+
+  it("matches pipe-separated (OR) values within a clause", () => {
+    const bs: BlockStateJson = {
+      multipart: [{ when: { facing: "north|south" }, apply: { model: "minecraft:block/x" } }],
+    };
+    expect(resolveMultipart(bs, "facing=south")).toHaveLength(1);
+    expect(resolveMultipart(bs, "facing=east")).toHaveLength(0);
+  });
+
+  it("evaluates OR conditions", () => {
+    const bs: BlockStateJson = {
+      multipart: [
+        { when: { OR: [{ north: "true" }, { south: "true" }] }, apply: { model: "block/y" } },
+      ],
+    };
+    expect(resolveMultipart(bs, "north=false,south=true")).toHaveLength(1);
+    expect(resolveMultipart(bs, "north=false,south=false")).toHaveLength(0);
   });
 });

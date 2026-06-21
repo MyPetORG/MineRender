@@ -6,14 +6,20 @@ import { McAssetCloudSource, normalizeName, type AssetSource } from "../../asset
 import { AssetCache } from "../../assets/cache";
 import { loadBlockState, loadModelJson, loadTextureImage } from "../../assets/loaders";
 import type { ModelJson, ResolvedModel } from "../../formats/model";
-import { isMultipart, resolveBlockStateVariant } from "../../formats/blockstate";
+import { isMultipart, resolveBlockStateVariant, resolveMultipart } from "../../formats/blockstate";
 import { elementsToGeometries } from "../../formats/elements";
 import {
   createModelClient,
   type ModelWorkerClient,
   type DistributiveOmit,
 } from "../../workers/client";
-import { buildModelGroup, isPlaceholderMaterial, mergeGroupGeometry } from "./geometry";
+import {
+  buildModelGroup,
+  isPlaceholderMaterial,
+  mergeGroupGeometry,
+  mergeParts,
+  type MergedGeometry,
+} from "./geometry";
 import {
   buildInstancedMesh,
   modelCacheKey,
@@ -29,6 +35,14 @@ export interface ModelInput {
   rotation?: [number, number, number];
   scale?: [number, number, number];
   variant?: string;
+}
+
+/** One resolved part to render for a block: a model path + its blockstate rotation. */
+interface BlockPart {
+  modelPath: string;
+  x: number;
+  y: number;
+  uvlock: boolean;
 }
 
 /** Options extend DeepPartial<RenderOptions> so nested camera/canvas can be partially specified. */
@@ -168,34 +182,19 @@ export class ModelRender extends Render {
       // Zero-placement guard: skip empty groups to avoid count-0 InstancedMesh warnings.
       if (placements.length === 0) continue;
 
-      // Resolve the blockstate variant (model path + rotation). A block that can't be
-      // resolved (multipart blockstate, or a model that 404s) is skipped rather than
-      // aborting the whole structure — so e.g. a village house still renders its walls
-      // even though its glass panes (multipart) are unsupported.
-      const bs = await this.resolveBlockState(input);
-      if (!bs) continue; // multipart / unsupported — skip
-      let resolved: ResolvedModel;
-      try {
-        resolved = await this.resolveModelForPath(bs.modelPath);
-      } catch (err) {
-        console.warn(`[MineRender] skipping ${input.model} (${bs.modelPath}): ${String(err)}`);
-        continue;
+      // Resolve the blockstate to one or more parts (a multipart block like a glass pane
+      // or fence is a union of parts whose `when` conditions match). Each part becomes a
+      // baked geometry; a part whose model 404s is skipped rather than aborting the render.
+      const parts = await this.resolveParts(input);
+      const partGeos: MergedGeometry[] = [];
+      for (const part of parts) {
+        const geo = await this.buildPartGeometry(part);
+        if (geo) partGeos.push(geo);
       }
-      if (resolved.elements.length === 0) continue;
+      if (partGeos.length === 0) continue;
 
-      const materials = await this.loadMaterials(resolved);
-      const geometries = elementsToGeometries(resolved);
-      const group = buildModelGroup(resolved, geometries, materials);
-
-      // Bake group child meshes into one geometry + material array, then instance it.
-      const merged = mergeGroupGeometry(group);
-      // Bake the blockstate rotation into the shared geometry (all instances of this
-      // model+variant share it), about the block centre.
-      applyBlockRotation(merged.geometry, bs.x, bs.y);
-      // uvlock: keep the texture world-aligned by counter-rotating the UVs of the faces
-      // that spin in their own plane under the rotation.
-      if (bs.uvlock) applyUvLock(merged.geometry);
-      const instanced = buildInstancedMesh(merged.geometry, merged.materials, placements);
+      const combined = mergeParts(partGeos);
+      const instanced = buildInstancedMesh(combined.geometry, combined.materials, placements);
       this.instances.set(key, instanced);
       this.addToScene(instanced);
     }
@@ -204,25 +203,55 @@ export class ModelRender extends Render {
   }
 
   /**
-   * Resolve a block's variant string to a concrete model path + rotation via its
-   * `blockstates/<name>.json`. Returns null when the block is multipart (unsupported,
-   * caller skips). Falls back to the literal `<type>/<model>` path when there is no
-   * blockstate file (items, non-vanilla, or local fixtures without blockstates).
+   * Resolve a block's variant string to the list of parts to render, via its
+   * `blockstates/<name>.json`: a single part for the `variants` form, the matched union
+   * for `multipart`, or a literal `<type>/<model>` fallback when there is no blockstate
+   * (items, non-vanilla, or local fixtures without blockstates).
    */
-  private async resolveBlockState(
-    input: ModelInput,
-  ): Promise<{ modelPath: string; x: number; y: number; uvlock: boolean } | null> {
-    const fallback = { modelPath: `${input.type}/${input.model}`, x: 0, y: 0, uvlock: false };
-    if (input.type !== "block") return fallback;
+  private async resolveParts(input: ModelInput): Promise<BlockPart[]> {
+    const fallback: BlockPart = {
+      modelPath: `${input.type}/${input.model}`,
+      x: 0,
+      y: 0,
+      uvlock: false,
+    };
+    if (input.type !== "block") return [fallback];
     try {
       const bs = await loadBlockState(this.source, input.model, this.cache);
-      if (isMultipart(bs)) return null;
+      if (isMultipart(bs)) {
+        return resolveMultipart(bs, input.variant ?? "").map((p) => ({
+          modelPath: p.model,
+          x: p.x,
+          y: p.y,
+          uvlock: p.uvlock,
+        }));
+      }
       const v = resolveBlockStateVariant(bs, input.variant ?? "");
-      return v ? { modelPath: v.model, x: v.x, y: v.y, uvlock: v.uvlock } : fallback;
+      return [v ? { modelPath: v.model, x: v.x, y: v.y, uvlock: v.uvlock } : fallback];
     } catch {
-      // No blockstate file — resolve the model name directly (prior behaviour).
-      return fallback;
+      return [fallback];
     }
+  }
+
+  /** Build one part's baked geometry (resolve model, rotate, uvlock). Null if it can't load. */
+  private async buildPartGeometry(part: BlockPart): Promise<MergedGeometry | null> {
+    let resolved: ResolvedModel;
+    try {
+      resolved = await this.resolveModelForPath(part.modelPath);
+    } catch (err) {
+      console.warn(`[MineRender] skipping part ${part.modelPath}: ${String(err)}`);
+      return null;
+    }
+    if (resolved.elements.length === 0) return null;
+
+    const materials = await this.loadMaterials(resolved);
+    const geometries = elementsToGeometries(resolved);
+    const group = buildModelGroup(resolved, geometries, materials);
+    const merged = mergeGroupGeometry(group);
+    // Bake the blockstate rotation into the geometry (about the origin-centred block).
+    applyBlockRotation(merged.geometry, part.x, part.y);
+    if (part.uvlock) applyUvLock(merged.geometry);
+    return merged;
   }
 
   private async resolveModelForPath(path: string): Promise<ResolvedModel> {

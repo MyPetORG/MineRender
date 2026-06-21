@@ -1,8 +1,8 @@
 // src/formats/blockstate.ts
-// Minimal Minecraft blockstate resolution: maps a block's property/variant string
-// onto the concrete model + rotation declared in its `blockstates/<name>.json`.
-// Supports the `variants` form only; `multipart` (fences, panes, walls, redstone)
-// is reported via isMultipart() so callers can skip it.
+// Minecraft blockstate resolution: maps a block's property/variant string onto the
+// concrete model(s) + rotation declared in its `blockstates/<name>.json`. Supports both
+// the `variants` form (one model per state) and the `multipart` form (fences, panes,
+// walls, redstone — a union of parts whose `when` conditions match the block's properties).
 
 export interface BlockStateModelRef {
   /** Model path, may carry a "minecraft:" namespace, e.g. "minecraft:block/oak_stairs". */
@@ -15,9 +15,20 @@ export interface BlockStateModelRef {
   weight?: number;
 }
 
+/** A multipart `when` condition: an AND of `prop: "a|b"` clauses, or an OR/AND of sub-conditions. */
+export type WhenCondition =
+  | { OR: WhenCondition[] }
+  | { AND: WhenCondition[] }
+  | Record<string, string | number | boolean>;
+
+export interface BlockStatePart {
+  when?: WhenCondition;
+  apply: BlockStateModelRef | BlockStateModelRef[];
+}
+
 export interface BlockStateJson {
   variants?: Record<string, BlockStateModelRef | BlockStateModelRef[]>;
-  multipart?: unknown[];
+  multipart?: BlockStatePart[];
 }
 
 export interface ResolvedVariant {
@@ -67,6 +78,18 @@ function stripNamespace(model: string): string {
   return c === -1 ? model : model.slice(c + 1);
 }
 
+/** Normalize a model ref (single, or first of a weighted list) into a ResolvedVariant. */
+function toResolved(spec: BlockStateModelRef | BlockStateModelRef[]): ResolvedVariant | null {
+  const chosen = Array.isArray(spec) ? spec[0] : spec;
+  if (!chosen) return null;
+  return {
+    model: stripNamespace(chosen.model),
+    x: chosen.x ?? 0,
+    y: chosen.y ?? 0,
+    uvlock: chosen.uvlock ?? false,
+  };
+}
+
 /**
  * Resolve a block's variant string against its blockstate's `variants` map.
  *
@@ -82,14 +105,42 @@ export function resolveBlockStateVariant(
   const props = parseProps(variant);
   for (const [key, spec] of Object.entries(bs.variants)) {
     if (!keyMatches(key, props)) continue;
-    const chosen = Array.isArray(spec) ? spec[0] : spec;
-    if (!chosen) return null;
-    return {
-      model: stripNamespace(chosen.model),
-      x: chosen.x ?? 0,
-      y: chosen.y ?? 0,
-      uvlock: chosen.uvlock ?? false,
-    };
+    return toResolved(spec);
   }
   return null;
+}
+
+/** Does a multipart `when` condition match the block's properties? Absent → always. */
+function matchesWhen(when: WhenCondition | undefined, props: Map<string, string>): boolean {
+  if (!when) return true;
+  if ("OR" in when && Array.isArray((when as { OR: WhenCondition[] }).OR)) {
+    return (when as { OR: WhenCondition[] }).OR.some((c) => matchesWhen(c, props));
+  }
+  if ("AND" in when && Array.isArray((when as { AND: WhenCondition[] }).AND)) {
+    return (when as { AND: WhenCondition[] }).AND.every((c) => matchesWhen(c, props));
+  }
+  // Plain object: AND of `prop: "a|b"` clauses (each value pipe-separated = OR).
+  return Object.entries(when as Record<string, string | number | boolean>).every(([k, v]) => {
+    const allowed = String(v).split("|");
+    return allowed.includes(props.get(k) ?? "");
+  });
+}
+
+/**
+ * Resolve a `multipart` blockstate: the union of every part whose `when` condition
+ * matches the block's properties (a part with no `when` always applies). Returns the
+ * list of model refs to render together. The block's connection properties (north/east/…
+ * for panes/fences/walls) come baked into the structure NBT, so no neighbour lookup is
+ * needed here.
+ */
+export function resolveMultipart(bs: BlockStateJson, variant: string): ResolvedVariant[] {
+  if (!bs.multipart) return [];
+  const props = parseProps(variant);
+  const out: ResolvedVariant[] = [];
+  for (const part of bs.multipart) {
+    if (!matchesWhen(part.when, props)) continue;
+    const r = toResolved(part.apply);
+    if (r) out.push(r);
+  }
+  return out;
 }
