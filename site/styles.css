@@ -18,3 +18,33 @@ body {
   padding: 1rem;
   overflow: auto;
 }
+.features {
+  padding: 1rem;
+  max-width: 980px;
+}
+.features .feature {
+  padding: 1rem 0;
+  border-top: 1px solid #eee;
+}
+.features h3 {
+  margin: 0.5rem 0 0.25rem;
+}
+.features p {
+  margin: 0 0 0.75rem;
+  color: #555;
+  max-width: 70ch;
+}
+.features code {
+  background: #f0f0f0;
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+}
+.features .fcanvas {
+  height: 320px;
+  background: #1b1b1b;
+}
+.features button {
+  margin-top: 0.5rem;
+  padding: 0.4rem 0.9rem;
+  cursor: pointer;
+}
