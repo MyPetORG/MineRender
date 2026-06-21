@@ -29,58 +29,65 @@ export function scaleUv(
   ];
 }
 
-// Ported verbatim from v1 src/skin/texturePositions.js (64x32 layout, i.e. part[0]).
-// flipX is included only where true; flipY is not part of UvBox and is omitted.
+// Standard Minecraft 64x64 player-skin UV layout (pixel coords, origin top-left).
+// Each part's 6 faces sample their region of the 64x64 texture. The 64x64 format
+// gives left/right arms and legs their own (non-mirrored) regions.
 export const SKIN_POSITIONS: Record<
   "head" | "body" | "rightArm" | "leftArm" | "rightLeg" | "leftLeg",
   FacePositions
 > = {
+  // Head (8x8x8)
   head: {
-    left: { x: 0, y: 16, w: 8, h: 8 },
-    front: { x: 8, y: 16, w: 8, h: 8 },
-    right: { x: 16, y: 16, w: 8, h: 8 },
-    back: { x: 24, y: 16, w: 8, h: 8 },
-    top: { x: 8, y: 24, w: 8, h: 8 },
-    bottom: { x: 16, y: 24, w: 8, h: 8, flipX: true },
+    top: { x: 8, y: 0, w: 8, h: 8 },
+    bottom: { x: 16, y: 0, w: 8, h: 8 },
+    right: { x: 0, y: 8, w: 8, h: 8 },
+    front: { x: 8, y: 8, w: 8, h: 8 },
+    left: { x: 16, y: 8, w: 8, h: 8 },
+    back: { x: 24, y: 8, w: 8, h: 8 },
   },
+  // Body (8 wide x 12 tall x 4 deep)
   body: {
-    left: { x: 16, y: 0, w: 4, h: 12, flipX: true },
-    front: { x: 20, y: 0, w: 8, h: 12 },
-    right: { x: 28, y: 0, w: 4, h: 12, flipX: true },
-    back: { x: 32, y: 0, w: 8, h: 12 },
-    top: { x: 20, y: 12, w: 8, h: 4 },
-    bottom: { x: 28, y: 12, w: 8, h: 4, flipX: true },
+    top: { x: 20, y: 16, w: 8, h: 4 },
+    bottom: { x: 28, y: 16, w: 8, h: 4 },
+    right: { x: 16, y: 20, w: 4, h: 12 },
+    front: { x: 20, y: 20, w: 8, h: 12 },
+    left: { x: 28, y: 20, w: 4, h: 12 },
+    back: { x: 32, y: 20, w: 8, h: 12 },
   },
+  // Right arm (4x12x4)
   rightArm: {
-    left: { x: 40, y: 0, w: 4, h: 12 },
-    front: { x: 44, y: 0, w: 4, h: 12 },
-    right: { x: 48, y: 0, w: 4, h: 12 },
-    back: { x: 52, y: 0, w: 4, h: 12 },
-    top: { x: 44, y: 12, w: 4, h: 4 },
-    bottom: { x: 48, y: 12, w: 4, h: 4, flipX: true },
+    top: { x: 44, y: 16, w: 4, h: 4 },
+    bottom: { x: 48, y: 16, w: 4, h: 4 },
+    right: { x: 40, y: 20, w: 4, h: 12 },
+    front: { x: 44, y: 20, w: 4, h: 12 },
+    left: { x: 48, y: 20, w: 4, h: 12 },
+    back: { x: 52, y: 20, w: 4, h: 12 },
   },
+  // Left arm (4x12x4) — own region in the 64x64 layout
   leftArm: {
-    left: { x: 40, y: 0, w: 4, h: 12 },
-    front: { x: 44, y: 0, w: 4, h: 12 },
-    right: { x: 48, y: 0, w: 4, h: 12 },
-    back: { x: 52, y: 0, w: 4, h: 12 },
-    top: { x: 44, y: 12, w: 4, h: 4 },
-    bottom: { x: 48, y: 12, w: 4, h: 4, flipX: true },
+    top: { x: 36, y: 48, w: 4, h: 4 },
+    bottom: { x: 40, y: 48, w: 4, h: 4 },
+    right: { x: 32, y: 52, w: 4, h: 12 },
+    front: { x: 36, y: 52, w: 4, h: 12 },
+    left: { x: 40, y: 52, w: 4, h: 12 },
+    back: { x: 44, y: 52, w: 4, h: 12 },
   },
+  // Right leg (4x12x4)
   rightLeg: {
-    left: { x: 0, y: 0, w: 4, h: 12 },
-    front: { x: 4, y: 0, w: 4, h: 12 },
-    right: { x: 8, y: 0, w: 4, h: 12 },
-    back: { x: 12, y: 0, w: 4, h: 12 },
-    top: { x: 4, y: 12, w: 4, h: 4 },
-    bottom: { x: 8, y: 12, w: 4, h: 4, flipX: true },
+    top: { x: 4, y: 16, w: 4, h: 4 },
+    bottom: { x: 8, y: 16, w: 4, h: 4 },
+    right: { x: 0, y: 20, w: 4, h: 12 },
+    front: { x: 4, y: 20, w: 4, h: 12 },
+    left: { x: 8, y: 20, w: 4, h: 12 },
+    back: { x: 12, y: 20, w: 4, h: 12 },
   },
+  // Left leg (4x12x4) — own region in the 64x64 layout
   leftLeg: {
-    left: { x: 0, y: 0, w: 4, h: 12 },
-    front: { x: 4, y: 0, w: 4, h: 12 },
-    right: { x: 8, y: 0, w: 4, h: 12 },
-    back: { x: 12, y: 0, w: 4, h: 12, flipX: true },
-    top: { x: 4, y: 12, w: 4, h: 4 },
-    bottom: { x: 8, y: 12, w: 4, h: 4, flipX: true },
+    top: { x: 20, y: 48, w: 4, h: 4 },
+    bottom: { x: 24, y: 48, w: 4, h: 4 },
+    right: { x: 16, y: 52, w: 4, h: 12 },
+    front: { x: 20, y: 52, w: 4, h: 12 },
+    left: { x: 24, y: 52, w: 4, h: 12 },
+    back: { x: 28, y: 52, w: 4, h: 12 },
   },
 };
