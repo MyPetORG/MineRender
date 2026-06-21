@@ -27,6 +27,8 @@ export interface ResolvedVariant {
   x: number;
   /** Clockwise Y rotation in degrees. */
   y: number;
+  /** When true, the texture stays world-aligned (not rotated with the block). */
+  uvlock: boolean;
 }
 
 /** True when the blockstate uses the (unsupported) multipart form. */
@@ -82,7 +84,12 @@ export function resolveBlockStateVariant(
     if (!keyMatches(key, props)) continue;
     const chosen = Array.isArray(spec) ? spec[0] : spec;
     if (!chosen) return null;
-    return { model: stripNamespace(chosen.model), x: chosen.x ?? 0, y: chosen.y ?? 0 };
+    return {
+      model: stripNamespace(chosen.model),
+      x: chosen.x ?? 0,
+      y: chosen.y ?? 0,
+      uvlock: chosen.uvlock ?? false,
+    };
   }
   return null;
 }

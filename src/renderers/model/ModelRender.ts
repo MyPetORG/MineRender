@@ -65,6 +65,45 @@ function applyBlockRotation(geometry: THREE.BufferGeometry, xDeg: number, yDeg: 
   if (yDeg) geometry.rotateY(THREE.MathUtils.degToRad(-yDeg));
 }
 
+// The 4 verts of a BoxGeometry face, ordered clockwise around the quad (TL,TR,BR,BL).
+// applyFaceUv writes base+0=TL, +1=TR, +2=BL, +3=BR, so the CW ring is offsets [0,1,3,2].
+const FACE_RING = [0, 1, 3, 2];
+
+/** Rotate a single face's texture by steps×90° by cyclically permuting its 4 corner UVs. */
+function rotateFaceUv(uv: THREE.BufferAttribute, base: number, steps: number): void {
+  const s = ((steps % 4) + 4) % 4;
+  if (s === 0) return;
+  const ring = FACE_RING.map((o) => [uv.getX(base + o), uv.getY(base + o)] as [number, number]);
+  for (let i = 0; i < 4; i++) {
+    const src = ring[(i + s) % 4]!;
+    uv.setXY(base + FACE_RING[i]!, src[0], src[1]);
+  }
+}
+
+/**
+ * uvlock: counter-rotate the texture on the faces that spin in their own plane under the
+ * blockstate rotation, so the texture stays world-aligned. A Y rotation spins the up/down
+ * faces; an X rotation spins the east/west faces. Each element is a 24-vert BoxGeometry with
+ * faces in order +x,-x,+y,-y,+z,-z; the UV attribute is untouched by applyBlockRotation.
+ */
+function applyUvLock(geometry: THREE.BufferGeometry, xDeg: number, yDeg: number): void {
+  const uv = geometry.getAttribute("uv") as THREE.BufferAttribute | undefined;
+  if (!uv) return;
+  const ySteps = Math.round(yDeg / 90);
+  const xSteps = Math.round(xDeg / 90);
+  for (let base = 0; base + 24 <= uv.count; base += 24) {
+    if (ySteps) {
+      rotateFaceUv(uv, base + 8, ySteps); // up (+y)
+      rotateFaceUv(uv, base + 12, -ySteps); // down (-y)
+    }
+    if (xSteps) {
+      rotateFaceUv(uv, base + 0, xSteps); // east (+x)
+      rotateFaceUv(uv, base + 4, -xSteps); // west (-x)
+    }
+  }
+  uv.needsUpdate = true;
+}
+
 export class ModelRender extends Render {
   protected renderType: RenderType = "model";
   readonly useWorker: boolean;
@@ -158,8 +197,11 @@ export class ModelRender extends Render {
       // Bake group child meshes into one geometry + material array, then instance it.
       const merged = mergeGroupGeometry(group);
       // Bake the blockstate rotation into the shared geometry (all instances of this
-      // model+variant share it), about the block centre (8,8,8) in model space.
+      // model+variant share it), about the block centre.
       applyBlockRotation(merged.geometry, bs.x, bs.y);
+      // uvlock: keep the texture world-aligned by counter-rotating the UVs of the faces
+      // that spin in their own plane under the rotation.
+      if (bs.uvlock) applyUvLock(merged.geometry, bs.x, bs.y);
       const instanced = buildInstancedMesh(merged.geometry, merged.materials, placements);
       this.instances.set(key, instanced);
       this.addToScene(instanced);
@@ -176,14 +218,14 @@ export class ModelRender extends Render {
    */
   private async resolveBlockState(
     input: ModelInput,
-  ): Promise<{ modelPath: string; x: number; y: number } | null> {
-    const fallback = { modelPath: `${input.type}/${input.model}`, x: 0, y: 0 };
+  ): Promise<{ modelPath: string; x: number; y: number; uvlock: boolean } | null> {
+    const fallback = { modelPath: `${input.type}/${input.model}`, x: 0, y: 0, uvlock: false };
     if (input.type !== "block") return fallback;
     try {
       const bs = await loadBlockState(this.source, input.model, this.cache);
       if (isMultipart(bs)) return null;
       const v = resolveBlockStateVariant(bs, input.variant ?? "");
-      return v ? { modelPath: v.model, x: v.x, y: v.y } : fallback;
+      return v ? { modelPath: v.model, x: v.x, y: v.y, uvlock: v.uvlock } : fallback;
     } catch {
       // No blockstate file — resolve the model name directly (prior behaviour).
       return fallback;

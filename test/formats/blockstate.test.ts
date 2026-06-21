@@ -8,7 +8,12 @@ import {
 describe("resolveBlockStateVariant", () => {
   it("matches a single empty-key variant (full cube) and strips the namespace", () => {
     const bs: BlockStateJson = { variants: { "": { model: "minecraft:block/cobblestone" } } };
-    expect(resolveBlockStateVariant(bs, "")).toEqual({ model: "block/cobblestone", x: 0, y: 0 });
+    expect(resolveBlockStateVariant(bs, "")).toEqual({
+      model: "block/cobblestone",
+      x: 0,
+      y: 0,
+      uvlock: false,
+    });
   });
 
   it("matches a key that is a SUBSET of the block's properties (log axis)", () => {
@@ -20,19 +25,29 @@ describe("resolveBlockStateVariant", () => {
       },
     };
     // structure-derived variant carries extra props beyond the key
-    expect(resolveBlockStateVariant(bs, "axis=y")).toEqual({ model: "block/oak_log", x: 0, y: 0 });
+    expect(resolveBlockStateVariant(bs, "axis=y")).toEqual({
+      model: "block/oak_log",
+      x: 0,
+      y: 0,
+      uvlock: false,
+    });
     expect(resolveBlockStateVariant(bs, "axis=x")).toEqual({
       model: "block/oak_log_horizontal",
       x: 90,
       y: 90,
+      uvlock: false,
     });
   });
 
-  it("matches multi-property keys regardless of order and ignores extra block props", () => {
+  it("matches multi-property keys regardless of order, ignores extra props, captures uvlock", () => {
     const bs: BlockStateJson = {
       variants: {
         "facing=east,half=bottom,shape=straight": { model: "minecraft:block/oak_stairs" },
-        "facing=north,half=bottom,shape=straight": { model: "minecraft:block/oak_stairs", y: 270 },
+        "facing=north,half=bottom,shape=straight": {
+          model: "minecraft:block/oak_stairs",
+          y: 270,
+          uvlock: true,
+        },
       },
     };
     // block props are sorted and include waterlogged (irrelevant to the key)
@@ -40,7 +55,7 @@ describe("resolveBlockStateVariant", () => {
       bs,
       "facing=north,half=bottom,shape=straight,waterlogged=false",
     );
-    expect(r).toEqual({ model: "block/oak_stairs", x: 0, y: 270 });
+    expect(r).toEqual({ model: "block/oak_stairs", x: 0, y: 270, uvlock: true });
   });
 
   it("picks the first entry when a variant maps to a weighted list", () => {
