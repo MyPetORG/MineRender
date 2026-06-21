@@ -46,6 +46,9 @@ export async function resolveModel(name: string, load: ModelLoader): Promise<Res
   let current: string | undefined = name;
   const visited = new Set<string>();
   while (current && !visited.has(current)) {
+    // builtin/generated and builtin/entity are virtual markers, not model files — stop here.
+    const norm = current.includes(":") ? current.slice(current.indexOf(":") + 1) : current;
+    if (norm.startsWith("builtin/")) break;
     visited.add(current);
     const json = await load(current);
     chain.unshift(json);

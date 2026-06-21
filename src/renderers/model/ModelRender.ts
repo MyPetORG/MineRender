@@ -242,7 +242,8 @@ export class ModelRender extends Render {
       console.warn(`[MineRender] skipping part ${part.modelPath}: ${String(err)}`);
       return null;
     }
-    if (resolved.elements.length === 0) return null;
+    // No elements → an item/generated model (a flat sprite: apple, stick, ingot, …).
+    if (resolved.elements.length === 0) return this.buildItemSprite(resolved);
 
     const materials = await this.loadMaterials(resolved);
     const geometries = elementsToGeometries(resolved);
@@ -254,11 +255,47 @@ export class ModelRender extends Render {
     return merged;
   }
 
+  /**
+   * Build a flat textured plane for an element-less item model (item/generated). Renders the
+   * layer textures (layer0, layer1, … e.g. potion overlays) as overlapping 16×16 quads facing
+   * +z, centred on the origin. Null if the model declares no concrete layer texture.
+   */
+  private async buildItemSprite(resolved: ResolvedModel): Promise<MergedGeometry | null> {
+    const layers = Object.keys(resolved.textures)
+      .filter((k) => /^layer\d+$/.test(k))
+      .sort();
+    const parts: MergedGeometry[] = [];
+    let depth = 0;
+    for (const key of layers) {
+      const value = resolved.textures[key];
+      if (!value || value.startsWith("#")) continue;
+      const image = await loadTextureImage(this.source, value, this.cache);
+      const texture = new THREE.Texture(image as unknown as HTMLImageElement);
+      texture.magFilter = THREE.NearestFilter;
+      texture.minFilter = THREE.NearestFilter;
+      texture.needsUpdate = true;
+      const material = new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        alphaTest: 0.5,
+        side: THREE.DoubleSide,
+      });
+      const plane = new THREE.PlaneGeometry(16, 16);
+      if (depth) plane.translate(0, 0, depth); // separate stacked layers to avoid z-fighting
+      plane.clearGroups();
+      plane.addGroup(0, plane.index?.count ?? 6, 0);
+      parts.push({ geometry: plane, materials: [material] });
+      depth += 0.1;
+    }
+    return parts.length ? mergeParts(parts) : null;
+  }
+
   private async resolveModelForPath(path: string): Promise<ResolvedModel> {
     // Preload the full parent chain so the worker can resolve without I/O.
     const modelMap: Record<string, ModelJson> = {};
     const collect = async (name: string): Promise<void> => {
       const norm = normalizeName(name);
+      if (norm.startsWith("builtin/")) return; // virtual marker, no model file to load
       if (modelMap[norm]) return;
       const json = await loadModelJson(this.source, norm, this.cache);
       modelMap[norm] = json;
