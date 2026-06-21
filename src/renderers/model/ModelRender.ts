@@ -31,6 +31,7 @@ import {
   buildInstancedMesh,
   modelCacheKey,
   ModelInstanceCache,
+  placementMatrix,
   type Placement,
 } from "./instanceCache";
 import type { WorkerRequest } from "../../workers/protocol";
@@ -143,6 +144,8 @@ export class ModelRender extends Render {
   private readonly cache = new AssetCache();
   private readonly client: ModelWorkerClient;
   private readonly instances = new ModelInstanceCache();
+  /** Placements per mesh key, kept so setVisibilityAt() can recompose an instance's matrix. */
+  private readonly placementsByKey = new Map<string, Placement[]>();
   private initialized = false;
 
   constructor(options: ModelRenderOptions = {}, element?: HTMLElement) {
@@ -170,7 +173,37 @@ export class ModelRender extends Render {
       }
     }
     this.instances.clear();
+    this.placementsByKey.clear();
     this.clearFrameUpdaters(); // drop animated-texture updaters for the cleared meshes
+  }
+
+  /**
+   * Hide or show the block instance(s) at a world position (the `offset` passed to render()).
+   * Port of v1's setVisibilityAt: hiding collapses the instance's matrix to zero scale; showing
+   * recomposes its original transform. Useful for peeling away layers of a structure.
+   */
+  setVisibilityAt(x: number, y: number, z: number, visible: boolean): void {
+    this.setVisibilityAtMulti([[x, y, z]], visible);
+  }
+
+  /** Hide or show every instance whose placement matches one of `positions`. */
+  setVisibilityAtMulti(positions: Array<[number, number, number]>, visible: boolean): void {
+    const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
+    const tmp = new THREE.Matrix4();
+    for (const [key, placements] of this.placementsByKey) {
+      const mesh = this.instances.get(key);
+      if (!mesh) continue;
+      let changed = false;
+      placements.forEach((p, i) => {
+        const match = positions.some(
+          (q) => q[0] === p.position[0] && q[1] === p.position[1] && q[2] === p.position[2],
+        );
+        if (!match) return;
+        mesh.setMatrixAt(i, visible ? placementMatrix(p, tmp) : hidden);
+        changed = true;
+      });
+      if (changed) mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   async render(models: Array<string | ModelInput>): Promise<void> {
@@ -222,6 +255,7 @@ export class ModelRender extends Render {
       const combined = mergeParts(partGeos);
       const instanced = buildInstancedMesh(combined.geometry, combined.materials, placements);
       this.instances.set(key, instanced);
+      this.placementsByKey.set(key, placements);
       this.addToScene(instanced);
     }
 
