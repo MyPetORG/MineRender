@@ -28,6 +28,18 @@ export abstract class Render {
   private stats?: Stats;
   private intersectionObserver?: IntersectionObserver;
   private resizeObserver?: ResizeObserver;
+  /** Per-frame callbacks (e.g. animated-texture frame advance), invoked in the render loop. */
+  private frameUpdaters: Array<(now: number) => void> = [];
+
+  /** Register a callback invoked each rendered frame with the current timestamp. */
+  protected addFrameUpdater(fn: (now: number) => void): void {
+    this.frameUpdaters.push(fn);
+  }
+
+  /** Drop all registered per-frame callbacks (called when a renderer clears its meshes). */
+  protected clearFrameUpdaters(): void {
+    this.frameUpdaters = [];
+  }
 
   constructor(
     options: DeepPartial<RenderOptions> | undefined,
@@ -166,6 +178,7 @@ export abstract class Render {
 
       this.stats?.begin();
       this.controls?.update();
+      for (const update of this.frameUpdaters) update(now);
       if (this.renderer) this.renderer.render(this.scene, this.camera);
       this.stats?.end();
     };

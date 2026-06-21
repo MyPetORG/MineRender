@@ -65,3 +65,31 @@ export function loadTextureImage(
 ): Promise<ImageBitmap> {
   return loadImage(source, `/assets/minecraft/textures/${normalizeName(name)}.png`, cache);
 }
+
+export interface TextureAnimation {
+  /** Default ticks per frame (1 tick = 50ms). */
+  frametime?: number;
+  /** Explicit frame order; entries are a frame index or {index, time}. Defaults to 0..N-1. */
+  frames?: Array<number | { index: number; time: number }>;
+  interpolate?: boolean;
+}
+export interface TextureMeta {
+  animation?: TextureAnimation;
+}
+
+/** Load a texture's `.png.mcmeta` (animation metadata), or null if the texture has none. */
+export async function loadTextureMeta(
+  source: AssetSource,
+  name: string,
+  cache?: AssetCache,
+): Promise<TextureMeta | null> {
+  try {
+    return await loadJson<TextureMeta>(
+      source,
+      `/assets/minecraft/textures/${normalizeName(name)}.png.mcmeta`,
+      cache,
+    );
+  } catch {
+    return null; // no .mcmeta → not animated
+  }
+}

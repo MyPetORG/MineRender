@@ -4,7 +4,12 @@ import { Render } from "../../core/Render";
 import type { RenderOptions, RenderType, DeepPartial } from "../../core/types";
 import { McAssetCloudSource, normalizeName, type AssetSource } from "../../assets/source";
 import { AssetCache } from "../../assets/cache";
-import { loadBlockState, loadModelJson, loadTextureImage } from "../../assets/loaders";
+import {
+  loadBlockState,
+  loadModelJson,
+  loadTextureImage,
+  loadTextureMeta,
+} from "../../assets/loaders";
 import type { ModelJson, ResolvedModel } from "../../formats/model";
 import { isMultipart, resolveBlockStateVariant, resolveMultipart } from "../../formats/blockstate";
 import { elementsToGeometries } from "../../formats/elements";
@@ -146,6 +151,7 @@ export class ModelRender extends Render {
       }
     }
     this.instances.clear();
+    this.clearFrameUpdaters(); // drop animated-texture updaters for the cleared meshes
   }
 
   async render(models: Array<string | ModelInput>): Promise<void> {
@@ -316,6 +322,57 @@ export class ModelRender extends Render {
     return res.result as ResolvedModel;
   }
 
+  /**
+   * If a texture has an animation `.mcmeta` and is a vertical strip of frames, set it up to
+   * show one frame at a time (via texture.repeat/offset) and register a frame-advance updater.
+   */
+  private async setupAnimation(
+    texture: THREE.Texture,
+    image: ImageBitmap,
+    value: string,
+  ): Promise<void> {
+    const meta = await loadTextureMeta(this.source, value, this.cache);
+    if (!meta?.animation || image.height <= image.width) return;
+    const frameCount = Math.round(image.height / image.width);
+    if (frameCount < 2) return;
+
+    const anim = meta.animation;
+    const defaultTime = anim.frametime ?? 1;
+    const seq = (anim.frames ?? Array.from({ length: frameCount }, (_, i) => i)).map((f) =>
+      typeof f === "number"
+        ? { index: f, time: defaultTime }
+        : { index: f.index, time: f.time ?? defaultTime },
+    );
+
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(1, 1 / frameCount);
+    // The texture is loaded flipped (imageOrientation:flipY), so frame f sits at this offset.
+    const showFrame = (index: number) => {
+      texture.offset.y = (frameCount - 1 - index) / frameCount;
+      texture.needsUpdate = true;
+    };
+    showFrame(seq[0]!.index);
+
+    let pos = 0;
+    let elapsed = 0;
+    let last = -1;
+    this.addFrameUpdater((now) => {
+      if (last < 0) {
+        last = now;
+        return;
+      }
+      elapsed += now - last;
+      last = now;
+      const frameMs = seq[pos]!.time * 50; // 1 Minecraft tick = 50ms
+      if (elapsed >= frameMs) {
+        elapsed -= frameMs;
+        pos = (pos + 1) % seq.length;
+        showFrame(seq[pos]!.index);
+      }
+    });
+  }
+
   private async loadMaterials(resolved: ResolvedModel): Promise<Record<string, THREE.Material>> {
     // KEY CONTRACT: materials are keyed by the CONCRETE texture value (e.g. "block/stone"),
     // NOT the slot name (e.g. "all"). This matches face.textureRef in geometry.ts, which holds
@@ -330,6 +387,7 @@ export class ModelRender extends Render {
       texture.magFilter = THREE.NearestFilter;
       texture.minFilter = THREE.NearestFilter;
       texture.needsUpdate = true;
+      await this.setupAnimation(texture, image, value);
       materials[value] = new THREE.MeshBasicMaterial({
         map: texture,
         transparent: true,
