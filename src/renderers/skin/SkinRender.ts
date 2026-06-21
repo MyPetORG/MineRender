@@ -66,7 +66,8 @@ export class SkinRender extends Render {
 
     const { image, slim } = await this.loadSkinImage(skin);
     const texture = this.makeTexture(image);
-    const group = buildSkinGeometry(slim);
+    // image.height is 64 (modern) or 32 (legacy pre-1.8 layout); drives the UV height + left-limb mirroring.
+    const group = buildSkinGeometry(slim, image.height);
     group.traverse((obj) => {
       if (obj instanceof THREE.Mesh) (obj.material as THREE.MeshBasicMaterial).map = texture;
     });

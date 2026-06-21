@@ -30,4 +30,18 @@ describe("buildSkinGeometry", () => {
       expect(mesh.geometry.getAttribute("uv")).toBeDefined();
     }
   });
+
+  it("legacy 64x32 builds six base parts + only the hat overlay (no left-limb/body overlays)", () => {
+    const group = buildSkinGeometry(false, 32);
+    const names = group.children.map((c) => c.name).sort();
+    expect(names).toEqual([
+      "body",
+      "head",
+      "headOverlay", // hat is the only second layer in the legacy layout
+      "leftArm",
+      "leftLeg",
+      "rightArm",
+      "rightLeg",
+    ]);
+  });
 });

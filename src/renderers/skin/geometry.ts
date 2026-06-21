@@ -12,16 +12,16 @@ import {
 // BoxGeometry faces are ordered +x, -x, +y, -y, +z, -z. With the model facing the
 // camera (face on +z), the player's RIGHT side is on -x (camera's left) and LEFT on +x.
 const FACE_ORDER: Array<keyof FacePositions> = ["left", "right", "top", "bottom", "front", "back"];
-const TEX = 64;
 
-function applyUv(geometry: THREE.BoxGeometry, faces: FacePositions): void {
+function applyUv(geometry: THREE.BoxGeometry, faces: FacePositions, texHeight: number): void {
   const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
   // BoxGeometry groups its 6 faces in the order +x,-x,+y,-y,+z,-z = right,left,top,bottom,front,back.
+  // Pixel coords are in the 64-wide space; the height divisor is 64 (modern) or 32 (legacy skins).
   // NOTE: per-face flipX/flipY from UvBox are not yet applied here — UV corners use a fixed pattern.
   // TODO: UvBox has no flipY; v1 bottom faces used flipY — extend UvBox + apply here when face-accurate UVs are needed.
   FACE_ORDER.forEach((faceName, faceIndex) => {
     const box: UvBox = faces[faceName];
-    const [u0, v0, u1, v1] = scaleUv(box, TEX, TEX);
+    const [u0, v0, u1, v1] = scaleUv(box, 64, texHeight);
     const base = faceIndex * 4;
     // Two triangles share 4 verts per face in BoxGeometry's uv layout.
     uv.setXY(base + 0, u0, 1 - v0);
@@ -41,9 +41,10 @@ function buildPartMesh(
   size: [number, number, number],
   position: [number, number, number],
   faces: FacePositions,
+  texHeight: number,
 ): THREE.Mesh {
   const geometry = new THREE.BoxGeometry(size[0], size[1], size[2]);
-  applyUv(geometry, faces);
+  applyUv(geometry, faces, texHeight);
   const material = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.5 });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = name;
@@ -91,21 +92,39 @@ export function buildCape(texture: THREE.Texture): THREE.Mesh {
   return mesh;
 }
 
-export function buildSkinGeometry(slim: boolean): THREE.Group {
+/**
+ * Build the player model. `texHeight` is the skin texture's pixel height: 64 (modern) or 32 (the
+ * legacy pre-1.8 layout). A 64x32 skin has no left arm/leg regions and only the hat overlay, so we
+ * mirror the right limbs' UVs onto the left and skip the body/limb second layers.
+ */
+export function buildSkinGeometry(slim: boolean, texHeight = 64): THREE.Group {
+  const legacy = texHeight === 32;
   const group = new THREE.Group();
   for (const part of SKIN_PARTS) {
     const [w, h, d] = part.size;
     const armW = slim && (part.name === "leftArm" || part.name === "rightArm") ? 3 : w;
+    // Legacy skins lack left-limb regions — reuse the right limb's UVs.
+    const uvName =
+      legacy && part.name === "leftArm"
+        ? "rightArm"
+        : legacy && part.name === "leftLeg"
+          ? "rightLeg"
+          : part.name;
     // Base layer.
-    group.add(buildPartMesh(part.name, [armW, h, d], part.position, SKIN_POSITIONS[part.name]));
+    group.add(
+      buildPartMesh(part.name, [armW, h, d], part.position, SKIN_POSITIONS[uvName], texHeight),
+    );
     // Second/overlay layer (hat, jacket, sleeves, trousers): same position, slightly inflated,
-    // transparent so the base shows through where the overlay texture is empty.
+    // transparent so the base shows through where the overlay texture is empty. Legacy skins only
+    // have the hat, so skip the others.
+    if (legacy && part.name !== "head") continue;
     group.add(
       buildPartMesh(
         `${part.name}Overlay`,
         [armW + OVERLAY_INFLATE, h + OVERLAY_INFLATE, d + OVERLAY_INFLATE],
         part.position,
         SKIN_OVERLAY_POSITIONS[part.name],
+        texHeight,
       ),
     );
   }
