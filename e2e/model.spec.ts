@@ -6,7 +6,7 @@ test("model example renders without errors", async ({ page }) => {
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());
   });
-  await page.goto("/#model");
+  await page.goto("/?hermetic=1#model");
   const example = page.getByTestId("example-model");
   await expect(example.locator("canvas")).toBeVisible();
   // Allow time for worker model parse + texture load + WebGL frames
@@ -20,7 +20,7 @@ test("structure example renders without errors", async ({ page }) => {
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());
   });
-  await page.goto("/#structure");
+  await page.goto("/?hermetic=1#structure");
   const example = page.getByTestId("example-structure");
   await expect(example.locator("canvas")).toBeVisible();
   // Allow time for NBT parse + worker model resolve + texture load + WebGL frames

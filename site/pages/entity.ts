@@ -1,8 +1,11 @@
 import { EntityRender } from "minerender/entity"; // alias -> ../src in dev
 import type { AssetSource } from "minerender";
 
-// localSource serves the bundled demo assets from the site origin so the showcase/e2e
-// work offline; real usage relies on the default McAssetCloudSource (as shown in the snippet below).
+// Entity always uses localSource regardless of ?hermetic=1.
+// The entity model JSON uses MineRender's own /res/models/entities/<name>.json format,
+// which is NOT published on the public CDN (assets.mcasset.cloud). The CDN only carries
+// the raw Minecraft data packs; MineRender's entity descriptors are project-local.
+// As a result there is no CDN fallback for entity — localSource is always correct here.
 const localSource: AssetSource = {
   root: "",
   resolve(p: string): string {

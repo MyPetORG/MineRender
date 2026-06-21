@@ -1,8 +1,12 @@
 import { GuiRender } from "minerender/gui"; // alias -> ../src in dev
 import type { AssetSource } from "minerender";
 
-// localSource serves the bundled demo assets from the site origin so the showcase/e2e
-// work offline; real usage relies on the default McAssetCloudSource (as shown in the snippet below).
+/**
+ * A hermetic AssetSource that resolves all paths against the current dev server
+ * origin (root = ""), so fixtures under site/public/assets/ are used instead
+ * of the live CDN at assets.mcasset.cloud.
+ * Used only when ?hermetic=1 is present (offline/e2e mode).
+ */
 const localSource: AssetSource = {
   root: "",
   resolve(p: string): string {
@@ -20,6 +24,9 @@ await r.render([
 ]);`;
 
 export async function mountGui(container: HTMLElement): Promise<void> {
+  // ?hermetic=1 → use localSource (offline fixtures); default → real CDN via McAssetCloudSource.
+  const hermetic = new URLSearchParams(location.search).has("hermetic");
+
   container.dataset.testid = "example-gui";
   const canvas = document.createElement("div");
   canvas.style.cssText = "width:100%;height:400px";
@@ -27,7 +34,7 @@ export async function mountGui(container: HTMLElement): Promise<void> {
   code.textContent = guiSnippet;
   container.append(canvas, code);
   const ct = GuiRender.Positions.container.crafting_table;
-  const r = new GuiRender({ source: localSource }, canvas);
+  const r = new GuiRender(hermetic ? { source: localSource } : {}, canvas);
   await r.render([
     { texture: "gui/container/crafting_table" },
     {

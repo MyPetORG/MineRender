@@ -5,7 +5,7 @@ import { countCanvasPixels, collectConsoleErrors } from "./helpers.js";
 test("combined example renders without errors", async ({ page }) => {
   const errors = collectConsoleErrors(page);
 
-  await page.goto("/#combined");
+  await page.goto("/?hermetic=1#combined");
   const example = page.getByTestId("example-combined");
   await expect(example.locator("canvas")).toBeVisible();
   // Allow time for skin + block model load, worker resolve, texture fetch, and WebGL frames

@@ -5,7 +5,7 @@ import { countCanvasPixels, collectConsoleErrors } from "./helpers.js";
 test("gui example renders without errors", async ({ page }) => {
   const errors = collectConsoleErrors(page);
 
-  await page.goto("/#gui");
+  await page.goto("/?hermetic=1#gui");
   const example = page.getByTestId("example-gui");
   await expect(example.locator("canvas")).toBeVisible();
   // Allow time for GUI texture load + WebGL frames

@@ -6,7 +6,7 @@ test("skin example renders without errors", async ({ page }) => {
   page.on("console", (msg) => {
     if (msg.type() === "error") errors.push(msg.text());
   });
-  await page.goto("/#skin");
+  await page.goto("/?hermetic=1#skin");
   const example = page.getByTestId("example-skin");
   await expect(example.locator("canvas")).toBeVisible();
   // Allow several frames for Three.js/WebGL to render.

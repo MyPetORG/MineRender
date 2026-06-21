@@ -7,7 +7,7 @@ import { countCanvasPixels, collectConsoleErrors } from "./helpers.js";
 test("entity example renders without errors", async ({ page }) => {
   const errors = collectConsoleErrors(page);
 
-  await page.goto("/#entity");
+  await page.goto("/?hermetic=1#entity");
   const example = page.getByTestId("example-entity");
   await expect(example.locator("canvas")).toBeVisible();
   // Allow time for entity model load + texture fetch + WebGL frames
@@ -32,17 +32,17 @@ test("entity re-render: navigate away then back still renders correctly", async 
   const errors = collectConsoleErrors(page);
 
   // First visit
-  await page.goto("/#entity");
+  await page.goto("/?hermetic=1#entity");
   await expect(page.getByTestId("example-entity").locator("canvas")).toBeVisible();
   await page.waitForTimeout(1500);
 
   // Navigate away to GUI
-  await page.goto("/#gui");
+  await page.goto("/?hermetic=1#gui");
   await expect(page.getByTestId("example-gui").locator("canvas")).toBeVisible();
   await page.waitForTimeout(500);
 
   // Navigate back to entity
-  await page.goto("/#entity");
+  await page.goto("/?hermetic=1#entity");
   const example = page.getByTestId("example-entity");
   await expect(example.locator("canvas")).toBeVisible();
   // Allow re-render to settle

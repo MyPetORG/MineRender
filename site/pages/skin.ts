@@ -1,10 +1,21 @@
 import { SkinRender } from "minerender/skin"; // alias -> ../src in dev
 
+// CDN skin URL for the live showcase (MC 1.20 default wide Steve).
+// Adjust the version/path if it 404s on the CDN.
+// SkinRender takes a direct texture URL — there is no `source` option for skins.
+const STEVE_CDN =
+  "https://assets.mcasset.cloud/1.20/assets/minecraft/textures/entity/player/wide/steve.png";
+
 export const skinSnippet = `import { SkinRender } from "minerender/skin";
 const r = new SkinRender({ slim: false }, document.querySelector("#canvas"));
-await r.render("/skins/steve.png");`;
+await r.render("${STEVE_CDN}");`;
 
 export async function mountSkin(container: HTMLElement): Promise<void> {
+  // ?hermetic=1 → use local placeholder fixture (offline/e2e safe).
+  // Default → fetch the real Steve skin from the public CDN.
+  const hermetic = new URLSearchParams(location.search).has("hermetic");
+  const skinSrc = hermetic ? "/skins/steve.png" : STEVE_CDN;
+
   container.dataset.testid = "example-skin";
   const canvas = document.createElement("div");
   canvas.style.cssText = "width:100%;height:400px";
@@ -12,5 +23,5 @@ export async function mountSkin(container: HTMLElement): Promise<void> {
   code.textContent = skinSnippet;
   container.append(canvas, code);
   const r = new SkinRender({ slim: false }, canvas);
-  await r.render("/skins/steve.png");
+  await r.render(skinSrc);
 }

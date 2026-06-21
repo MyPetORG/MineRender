@@ -3,14 +3,24 @@ import { ModelRender } from "minerender/model";
 import { CombinedRender } from "minerender/combined";
 import type { AssetSource } from "minerender";
 
-// localSource serves the bundled demo assets from the site origin so the showcase/e2e work offline;
-// real usage relies on the default McAssetCloudSource (as shown in the snippet above).
+/**
+ * A hermetic AssetSource that resolves all paths against the current dev server
+ * origin (root = ""), so fixtures under site/public/assets/ are used instead
+ * of the live CDN at assets.mcasset.cloud.
+ * Used only when ?hermetic=1 is present (offline/e2e mode).
+ */
 const localSource: AssetSource = {
   root: "",
   resolve(p: string): string {
     return p.startsWith("/") ? p : `/${p}`;
   },
 };
+
+// CDN skin URL for the live showcase (MC 1.20 default wide Steve).
+// Adjust the version/path if it 404s on the CDN.
+// SkinRender takes a direct texture URL — there is no `source` option for skins.
+const STEVE_CDN =
+  "https://assets.mcasset.cloud/1.20/assets/minecraft/textures/entity/player/wide/steve.png";
 
 export const combinedSnippet = `import { SkinRender } from "minerender/skin";
 import { ModelRender } from "minerender/model";
@@ -22,11 +32,15 @@ const skin = new SkinRender({}, canvas);
 const model = new ModelRender({}, canvas);
 // init() must run before children's render() so the shared scene/camera is ready
 combined.init([skin, model]);
-await skin.render("/skins/steve.png");
+await skin.render("${STEVE_CDN}");
 await model.render(["block/stone"]);
 combined.render();`;
 
 export async function mountCombined(container: HTMLElement): Promise<void> {
+  // ?hermetic=1 → use local fixtures (offline/e2e); default → real CDN assets.
+  const hermetic = new URLSearchParams(location.search).has("hermetic");
+  const skinSrc = hermetic ? "/skins/steve.png" : STEVE_CDN;
+
   container.dataset.testid = "example-combined";
   const canvas = document.createElement("div");
   canvas.style.cssText = "width:100%;height:400px";
@@ -36,12 +50,12 @@ export async function mountCombined(container: HTMLElement): Promise<void> {
 
   const combined = new CombinedRender({}, canvas);
   const skin = new SkinRender({}, canvas);
-  const model = new ModelRender({ source: localSource }, canvas);
+  const model = new ModelRender(hermetic ? { source: localSource } : {}, canvas);
 
   // init() attaches children to the shared scene/camera/renderer BEFORE their render() calls.
   // Children check this.attached to skip initScene() and start() — the combined loop drives all.
   combined.init([skin, model]);
-  await skin.render("/skins/steve.png");
+  await skin.render(skinSrc);
   // Offset the block to the right so skin and block are visibly separate in the combined scene.
   // Skin body centre is at x=0; offsetting by +20 units moves the block to the right in model space.
   await model.render([{ model: "block/stone", offset: [20, -10, 0] }]);
