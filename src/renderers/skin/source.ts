@@ -10,6 +10,8 @@ export interface SkinSource {
   username?: string;
   /** A player UUID (dashed or undashed); resolved via mc-heads.net (CORS-enabled). */
   uuid?: string;
+  /** A MineSkin id; resolved to its texture via the MineSkin API (CORS-enabled). */
+  mineskin?: string;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
@@ -35,10 +37,16 @@ export function resolveSkinUrl(source: string | SkinSource): string {
   if (s.url) return s.url;
   if (s.uuid) return `https://mc-heads.net/skin/${s.uuid.replace(/-/g, "")}`;
   if (s.username) return `https://mc-heads.net/skin/${encodeURIComponent(s.username)}`;
-  throw new Error("SkinRender: skin source has no url, uuid, or username");
+  if (s.mineskin)
+    return `https://api.mineskin.org/v2/skins/${encodeURIComponent(s.mineskin)}/texture`;
+  throw new Error("SkinRender: skin source has no url, uuid, username, or mineskin id");
 }
 
 /** True if a value is a SkinSource object (vs a string or an ImageBitmap/HTMLImageElement). */
 export function isSkinSource(x: unknown): x is SkinSource {
-  return typeof x === "object" && x !== null && ("url" in x || "username" in x || "uuid" in x);
+  return (
+    typeof x === "object" &&
+    x !== null &&
+    ("url" in x || "username" in x || "uuid" in x || "mineskin" in x)
+  );
 }

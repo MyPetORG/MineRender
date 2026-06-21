@@ -40,6 +40,11 @@ describe("resolveSkinUrl", () => {
     expect(resolveSkinUrl("Notch")).toBe("https://mc-heads.net/skin/Notch");
     expect(resolveSkinUrl({ username: "a b" })).toBe("https://mc-heads.net/skin/a%20b");
   });
+  it("resolves a MineSkin id via the MineSkin texture endpoint", () => {
+    expect(resolveSkinUrl({ mineskin: "ba28f02bac644995a85ec0496c3f0968" })).toBe(
+      "https://api.mineskin.org/v2/skins/ba28f02bac644995a85ec0496c3f0968/texture",
+    );
+  });
   it("throws when the source carries nothing", () => {
     expect(() => resolveSkinUrl({})).toThrow();
   });
