@@ -10,7 +10,7 @@ import {
   loadTextureImage,
   loadTextureMeta,
 } from "../../assets/loaders";
-import type { ModelJson, ResolvedModel } from "../../formats/model";
+import type { ModelFace, ModelJson, ResolvedModel } from "../../formats/model";
 import { isMultipart, resolveBlockStateVariant, resolveMultipart } from "../../formats/blockstate";
 import { elementsToGeometries } from "../../formats/elements";
 import {
@@ -59,6 +59,32 @@ interface BlockPart {
 export interface ModelRenderOptions extends DeepPartial<RenderOptions> {
   source?: AssetSource;
   useWorker?: boolean;
+}
+
+/**
+ * Minecraft renders water/lava with a dedicated liquid renderer, not a model file (block/water has
+ * no elements), so the normal path draws nothing. Substitute a synthetic full cube using the
+ * animated *_still texture — water faces carry a tintindex so biomeTint() colours them blue. A
+ * deliberate approximation: source-block only, no flow geometry or fluid level. Returns null for
+ * non-liquids.
+ */
+export function liquidModel(modelPath: string): ResolvedModel | null {
+  const n = modelPath.replace(/^.*:/, "").replace(/^block\//, "");
+  const isWater = n === "water" || n.startsWith("water");
+  const isLava = n === "lava" || n.startsWith("lava");
+  if (!isWater && !isLava) return null;
+  const texture = isWater ? "block/water_still" : "block/lava_still";
+  const face: ModelFace = isWater ? { texture, tintindex: 0 } : { texture };
+  return {
+    textures: { all: texture },
+    elements: [
+      {
+        from: [0, 0, 0],
+        to: [16, 16, 16],
+        faces: { down: face, up: face, north: face, south: face, east: face, west: face },
+      },
+    ],
+  };
 }
 
 /** Port of v1 parseModelType (modelFunctions.js lines ~321-346). */
@@ -330,12 +356,14 @@ export class ModelRender extends Render {
 
   /** Build one part's baked geometry (resolve model, rotate, uvlock). Null if it can't load. */
   private async buildPartGeometry(part: BlockPart): Promise<MergedGeometry | null> {
-    let resolved: ResolvedModel;
-    try {
-      resolved = await this.resolveModelForPath(part.modelPath);
-    } catch (err) {
-      console.warn(`[MineRender] skipping part ${part.modelPath}: ${String(err)}`);
-      return null;
+    let resolved: ResolvedModel | null = liquidModel(part.modelPath);
+    if (!resolved) {
+      try {
+        resolved = await this.resolveModelForPath(part.modelPath);
+      } catch (err) {
+        console.warn(`[MineRender] skipping part ${part.modelPath}: ${String(err)}`);
+        return null;
+      }
     }
     // No elements → an item/generated model (a flat sprite: apple, stick, ingot, …).
     if (resolved.elements.length === 0) return this.buildItemSprite(resolved);

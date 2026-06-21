@@ -1,7 +1,7 @@
 // test/renderers/model/modelRender.test.ts
 import { describe, it, expect } from "vitest";
 import * as THREE from "three";
-import { ModelRender, normalizeInput } from "../../../src/renderers/model/ModelRender";
+import { ModelRender, normalizeInput, liquidModel } from "../../../src/renderers/model/ModelRender";
 
 /** Subclass that exposes protected scene for white-box assertions. */
 class TestableModelRender extends ModelRender {
@@ -35,6 +35,25 @@ describe("normalizeInput", () => {
   it("passes object inputs through, defaulting type to block", () => {
     expect(normalizeInput({ model: "stone" })).toEqual({ model: "stone", type: "block" });
     expect(normalizeInput({ model: "stone", offset: [16, 0, 0] }).offset).toEqual([16, 0, 0]);
+  });
+});
+
+describe("liquidModel", () => {
+  it("synthesises a tinted animated cube for water", () => {
+    const m = liquidModel("block/water")!;
+    expect(m).not.toBeNull();
+    expect(m.elements).toHaveLength(1);
+    expect(m.elements[0]!.faces.up!.texture).toBe("block/water_still");
+    expect(m.elements[0]!.faces.up!.tintindex).toBe(0); // water takes a biome tint
+  });
+  it("synthesises an untinted lava cube", () => {
+    const m = liquidModel("minecraft:block/lava")!;
+    expect(m.elements[0]!.faces.north!.texture).toBe("block/lava_still");
+    expect(m.elements[0]!.faces.north!.tintindex).toBeUndefined();
+  });
+  it("returns null for non-liquids", () => {
+    expect(liquidModel("block/stone")).toBeNull();
+    expect(liquidModel("block/oak_stairs")).toBeNull();
   });
 });
 
