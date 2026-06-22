@@ -2,7 +2,7 @@
 // Registry of block-entity (tile-entity) blocks that have no block-model geometry and are instead
 // drawn from a bundled entity model. ModelRender dispatches matching blocks here.
 import type { EntityModelJson } from "../../../formats/entity";
-import { chestModel } from "./chest";
+import { chestModel } from "./generated/chest";
 import { conduitModel } from "./conduit";
 
 export interface TileEntityDef {
