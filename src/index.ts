@@ -35,7 +35,7 @@ export type { CombinedRenderOptions } from "./renderers/combined/index";
 export { parseNbt, loadNbt, structureToModels, schematicToModels } from "./formats/nbt";
 export type { BlockPlacement, NbtRoot } from "./formats/nbt";
 
-export { McAssetCloudSource } from "./assets/source";
+export { McAssetCloudSource, MC_VERSION } from "./assets/source";
 export type { AssetSource } from "./assets/source";
 
 export { AssetLoadError } from "./assets/errors";

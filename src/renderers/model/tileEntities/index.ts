@@ -18,7 +18,7 @@ export type TransformOp =
 export interface TileEntityDef {
   /** Bundled entity-model geometry (box/UV format, 16 units = 1 block). */
   model: EntityModelJson;
-  /** Texture path under `entity/`, e.g. "chest/normal" → entity/chest/normal.png. */
+  /** Full texture path under `textures/`, e.g. "entity/chest/normal" or "block/oak_sign". */
   texture: string;
   /** Optional Y rotation in degrees applied to the placed model. */
   rotateY?: number;
@@ -31,7 +31,8 @@ export interface TileEntityDef {
   cutout?: boolean;
 }
 
-// Sign wood types: one geometry + transform, per-wood texture (entity/signs/<wood>.png).
+// Sign wood types: one geometry + transform, per-wood texture (block/<wood>_sign.png as of 26.2;
+// signs moved out of entity/signs/).
 const SIGN_WOODS = [
   "oak",
   "spruce",
@@ -48,23 +49,23 @@ const SIGN_WOODS = [
 
 const TILE_ENTITIES: Record<string, TileEntityDef> = {
   // Chests share one geometry; only the texture differs.
-  chest: { model: chestModel, texture: "chest/normal" },
-  trapped_chest: { model: chestModel, texture: "chest/trapped" },
-  ender_chest: { model: chestModel, texture: "chest/ender" },
-  conduit: { model: conduitModel, texture: "conduit/base", cutout: true },
+  chest: { model: chestModel, texture: "entity/chest/normal" },
+  trapped_chest: { model: chestModel, texture: "entity/chest/trapped" },
+  ender_chest: { model: chestModel, texture: "entity/chest/ender" },
+  conduit: { model: conduitModel, texture: "entity/conduit/base", cutout: true },
   shulker_box: {
     model: shulker_boxModel,
-    texture: "shulker/shulker",
+    texture: "entity/shulker/shulker",
     transform: TRANSFORMS.shulker_box,
     cutout: true,
   },
-  white_banner: { model: bannerModel, texture: "banner/base", transform: TRANSFORMS.banner },
+  white_banner: { model: bannerModel, texture: "entity/banner/base", transform: TRANSFORMS.banner },
 };
 
 for (const wood of SIGN_WOODS) {
   TILE_ENTITIES[`${wood}_sign`] = {
     model: signModel,
-    texture: `signs/${wood}`,
+    texture: `block/${wood}_sign`,
     transform: TRANSFORMS.sign,
   };
 }

@@ -3,10 +3,9 @@
 // Always loads real CDN/skin assets — there is no hermetic/e2e variant for this page.
 import { ModelRender } from "minerender/model";
 import { SkinRender } from "minerender/skin";
-import { parseNbt, structureToModels } from "minerender";
+import { parseNbt, structureToModels, MC_VERSION } from "minerender";
 
-const STRUCTURE_NBT =
-  "https://assets.mcasset.cloud/1.20/data/minecraft/structures/village/plains/houses/plains_small_house_1.nbt";
+const STRUCTURE_NBT = `https://assets.mcasset.cloud/${MC_VERSION}/data/minecraft/structure/village/plains/houses/plains_small_house_1.nbt`;
 const MARKERS = new Set(["jigsaw", "structure_void", "air"]);
 
 type Placement = { model: string; variant: string; position: [number, number, number] };

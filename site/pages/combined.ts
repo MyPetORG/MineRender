@@ -2,6 +2,7 @@ import { SkinRender } from "minerender/skin";
 import { ModelRender } from "minerender/model";
 import { CombinedRender } from "minerender/combined";
 import type { AssetSource } from "minerender";
+import { MC_VERSION } from "minerender";
 
 /**
  * A hermetic AssetSource that resolves all paths against the current dev server
@@ -16,11 +17,10 @@ const localSource: AssetSource = {
   },
 };
 
-// CDN skin URL for the live showcase (MC 1.20 default wide Steve).
+// CDN skin URL for the live showcase (default wide Steve).
 // Adjust the version/path if it 404s on the CDN.
 // SkinRender takes a direct texture URL — there is no `source` option for skins.
-const STEVE_CDN =
-  "https://assets.mcasset.cloud/1.20/assets/minecraft/textures/entity/player/wide/steve.png";
+const STEVE_CDN = `https://assets.mcasset.cloud/${MC_VERSION}/assets/minecraft/textures/entity/player/wide/steve.png`;
 
 export const combinedSnippet = `import { SkinRender } from "minerender/skin";
 import { ModelRender } from "minerender/model";

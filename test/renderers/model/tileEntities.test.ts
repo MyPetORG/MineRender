@@ -3,8 +3,12 @@ import { getTileEntity } from "../../../src/renderers/model/tileEntities";
 
 describe("getTileEntity", () => {
   it("resolves chest by bare and namespaced name", () => {
-    expect(getTileEntity("chest")?.texture).toBe("chest/normal");
-    expect(getTileEntity("minecraft:chest")?.texture).toBe("chest/normal");
+    expect(getTileEntity("chest")?.texture).toBe("entity/chest/normal");
+    expect(getTileEntity("minecraft:chest")?.texture).toBe("entity/chest/normal");
+  });
+
+  it("uses the block/ texture path for signs (moved out of entity/ in 26.2)", () => {
+    expect(getTileEntity("oak_sign")?.texture).toBe("block/oak_sign");
   });
 
   it("returns undefined for non-tile-entities", () => {

@@ -388,7 +388,7 @@ export class ModelRender extends Render {
    */
   private async buildTileEntity(def: TileEntityDef, placements: Placement[]): Promise<void> {
     const resolved: ResolvedEntityModel = { groups: def.model.groups ?? [] };
-    const image = await loadTextureImage(this.source, `entity/${def.texture}`, this.cache);
+    const image = await loadTextureImage(this.source, def.texture, this.cache);
     const texture = createTexture(image);
 
     // The renderer transform (translate/scale/flip from the block-entity renderer's render()) seats

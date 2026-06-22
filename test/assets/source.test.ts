@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { McAssetCloudSource, normalizeName } from "../../src/assets/source";
+import { McAssetCloudSource, MC_VERSION, normalizeName } from "../../src/assets/source";
 
 describe("McAssetCloudSource", () => {
-  it("defaults to version 1.20", () => {
-    expect(new McAssetCloudSource().root).toBe("https://assets.mcasset.cloud/1.20");
+  it("defaults to MC_VERSION", () => {
+    expect(new McAssetCloudSource().root).toBe(`https://assets.mcasset.cloud/${MC_VERSION}`);
   });
   it("resolves a path against the root without double slashes", () => {
     const s = new McAssetCloudSource("1.19");

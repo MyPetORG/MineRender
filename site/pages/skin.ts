@@ -1,10 +1,10 @@
 import { SkinRender } from "minerender/skin"; // alias -> ../src in dev
+import { MC_VERSION } from "minerender";
 
-// CDN skin URL for the live showcase (MC 1.20 default wide Steve).
+// CDN skin URL for the live showcase (default wide Steve).
 // Adjust the version/path if it 404s on the CDN.
 // SkinRender takes a direct texture URL — there is no `source` option for skins.
-const STEVE_CDN =
-  "https://assets.mcasset.cloud/1.20/assets/minecraft/textures/entity/player/wide/steve.png";
+const STEVE_CDN = `https://assets.mcasset.cloud/${MC_VERSION}/assets/minecraft/textures/entity/player/wide/steve.png`;
 
 export const skinSnippet = `import { SkinRender } from "minerender/skin";
 const r = new SkinRender({ slim: false }, document.querySelector("#canvas"));

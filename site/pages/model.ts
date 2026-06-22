@@ -1,5 +1,5 @@
 import { ModelRender, type ModelRenderOptions } from "minerender/model"; // alias -> ../src in dev
-import { parseNbt, structureToModels } from "minerender"; // umbrella re-export
+import { parseNbt, structureToModels, MC_VERSION } from "minerender"; // umbrella re-export
 import type { AssetSource } from "minerender"; // ensures AssetSource is re-exported from umbrella
 
 /**
@@ -38,8 +38,7 @@ export async function mountModel(container: HTMLElement): Promise<void> {
 
 // A real vanilla structure: the plains village small house (logs, planks, cobblestone,
 // stair roof, door). Lives under data/ on the CDN; CORS-enabled.
-const STRUCTURE_NBT =
-  "https://assets.mcasset.cloud/1.20/data/minecraft/structures/village/plains/houses/plains_small_house_1.nbt";
+const STRUCTURE_NBT = `https://assets.mcasset.cloud/${MC_VERSION}/data/minecraft/structure/village/plains/houses/plains_small_house_1.nbt`;
 
 // Structure-generation markers with no visible block model — drop them.
 const STRUCTURE_MARKERS = new Set(["jigsaw", "structure_void", "air"]);
