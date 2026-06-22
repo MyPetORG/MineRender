@@ -407,6 +407,7 @@ export class ModelRender extends Render {
 
     for (const placement of placements) {
       const obj = buildEntityModel(resolved, image.width, image.height, 1);
+      let cube = 0;
       obj.traverse((node) => {
         if (node instanceof THREE.Mesh) {
           const mat = node.material as THREE.MeshBasicMaterial;
@@ -419,7 +420,10 @@ export class ModelRender extends Render {
           // bevelled corners / conduit cage), keep semi-transparent ones and render them opaque.
           mat.alphaTest = def.cutout ? 0.1 : 0;
           mat.side = THREE.FrontSide;
+          // Per-cube dye tint (e.g. a banner's cloth, leaving the pole/crossbar neutral).
+          if (def.tint !== undefined && cube === def.tintCube) mat.color.setHex(def.tint);
           mat.needsUpdate = true;
+          cube += 1;
         }
       });
       if (def.transform) obj.applyMatrix4(transform);

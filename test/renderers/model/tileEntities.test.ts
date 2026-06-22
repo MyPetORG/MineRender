@@ -20,4 +20,14 @@ describe("getTileEntity", () => {
     expect(def.model.groups).toHaveLength(1);
     expect(def.model.groups![0]!.cubes).toHaveLength(3);
   });
+
+  it("dyes each banner's cloth (cube 0) from the shared base texture", () => {
+    const red = getTileEntity("red_banner")!;
+    expect(red.texture).toBe("entity/banner/base");
+    expect(red.tint).toBe(0xb02e26);
+    expect(red.tintCube).toBe(0);
+    // All 16 dye colors are registered.
+    expect(getTileEntity("black_banner")?.tint).toBe(0x1d1d21);
+    expect(getTileEntity("white_banner")?.tint).toBe(0xf9fffe);
+  });
 });

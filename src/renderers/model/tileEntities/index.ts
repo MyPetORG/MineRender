@@ -29,7 +29,31 @@ export interface TileEntityDef {
   transform?: TransformOp[];
   /** Keep alpha cutout (alphaTest) for entities with see-through gaps (e.g. the conduit cage). */
   cutout?: boolean;
+  /** Hex color multiplied into one cube's material (a dyed part, e.g. a banner's cloth). */
+  tint?: number;
+  /** Index of the cube to apply `tint` to. */
+  tintCube?: number;
 }
+
+// Minecraft dye colors (DyeColor textureDiffuseColor), used to tint banners/beds/etc.
+const DYE_COLORS: Record<string, number> = {
+  white: 0xf9fffe,
+  orange: 0xf9801d,
+  magenta: 0xc74ebd,
+  light_blue: 0x3ab3da,
+  yellow: 0xfed83d,
+  lime: 0x80c71f,
+  pink: 0xf38baa,
+  gray: 0x474f52,
+  light_gray: 0x9d9d97,
+  cyan: 0x169c9c,
+  purple: 0x8932b8,
+  blue: 0x3c44aa,
+  brown: 0x835432,
+  green: 0x5e7c16,
+  red: 0xb02e26,
+  black: 0x1d1d21,
+};
 
 // Sign wood types: one geometry + transform, per-wood texture (block/<wood>_sign.png as of 26.2;
 // signs moved out of entity/signs/).
@@ -59,7 +83,6 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
     transform: TRANSFORMS.shulker_box,
     cutout: true,
   },
-  white_banner: { model: bannerModel, texture: "entity/banner/base", transform: TRANSFORMS.banner },
 };
 
 for (const wood of SIGN_WOODS) {
@@ -67,6 +90,18 @@ for (const wood of SIGN_WOODS) {
     model: signModel,
     texture: `block/${wood}_sign`,
     transform: TRANSFORMS.sign,
+  };
+}
+
+// Banners: one geometry + the white base texture; the cloth (cube 0) is dyed per colour. The pole
+// and crossbar (cubes 1-2) stay neutral.
+for (const [color, hex] of Object.entries(DYE_COLORS)) {
+  TILE_ENTITIES[`${color}_banner`] = {
+    model: bannerModel,
+    texture: "entity/banner/base",
+    transform: TRANSFORMS.banner,
+    tint: hex,
+    tintCube: 0,
   };
 }
 
