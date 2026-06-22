@@ -391,6 +391,20 @@ export class ModelRender extends Render {
     const image = await loadTextureImage(this.source, `entity/${def.texture}`, this.cache);
     const texture = createTexture(image);
 
+    // The renderer transform (translate/scale/flip from the block-entity renderer's render()) seats
+    // a model authored in centered model space into the 16-unit block cell. Composed in source order
+    // (post-multiply, matching Minecraft's PoseStack); translate operands are already in 16-unit space.
+    const transform = new THREE.Matrix4();
+    if (def.transform) {
+      const op = new THREE.Matrix4();
+      for (const t of def.transform) {
+        if (t[0] === "t") op.makeTranslation(t[1], t[2], t[3]);
+        else if (t[0] === "s") op.makeScale(t[1], t[2], t[3]);
+        else op.makeRotationY((t[1] * Math.PI) / 180);
+        transform.multiply(op);
+      }
+    }
+
     for (const placement of placements) {
       const obj = buildEntityModel(resolved, image.width, image.height, 1);
       obj.traverse((node) => {
@@ -400,6 +414,7 @@ export class ModelRender extends Render {
           mat.needsUpdate = true;
         }
       });
+      if (def.transform) obj.applyMatrix4(transform);
       const wrapper = new THREE.Group();
       wrapper.add(obj);
       const [px, py, pz] = placement.position;

@@ -3,7 +3,15 @@
 // drawn from a bundled entity model. ModelRender dispatches matching blocks here.
 import type { EntityModelJson } from "../../../formats/entity";
 import { chestModel } from "./generated/chest";
+import { shulker_boxModel } from "./generated/shulker_box";
+import { TRANSFORMS } from "./generated/transforms";
 import { conduitModel } from "./conduit";
+
+/** One renderer-transform op (translate / scale / Y-rotation), composed in source order. */
+export type TransformOp =
+  | ["t", number, number, number]
+  | ["s", number, number, number]
+  | ["ry", number];
 
 export interface TileEntityDef {
   /** Bundled entity-model geometry (box/UV format, 16 units = 1 block). */
@@ -12,6 +20,11 @@ export interface TileEntityDef {
   texture: string;
   /** Optional Y rotation in degrees applied to the placed model. */
   rotateY?: number;
+  /**
+   * Renderer transform (translate/scale/flip from the block entity's render()), composed in source
+   * order, that seats a model authored in centered model space into the 16-unit block cell.
+   */
+  transform?: TransformOp[];
 }
 
 const TILE_ENTITIES: Record<string, TileEntityDef> = {
@@ -20,6 +33,11 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
   trapped_chest: { model: chestModel, texture: "chest/trapped" },
   ender_chest: { model: chestModel, texture: "chest/ender" },
   conduit: { model: conduitModel, texture: "conduit/base" },
+  shulker_box: {
+    model: shulker_boxModel,
+    texture: "shulker/shulker",
+    transform: TRANSFORMS.shulker_box,
+  },
 };
 
 /** Look up a tile-entity definition by block name (with or without a "minecraft:" namespace). */

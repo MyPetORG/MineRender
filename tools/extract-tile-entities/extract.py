@@ -23,19 +23,62 @@ import sys
 import os
 
 SRC = None  # set from argv
+NUM = r"(-?\d+(?:\.\d+)?)f?"
 
-# Each target: the renderer/model class file (under net/minecraft/client/...), the layer-builder
-# method to read (the closed/single block form), and the output module name.
+# Each target: the model file + layer-builder method (geometry), the renderer file + render method
+# (seating transform), and the output module name. renderer=None skips transform extraction.
 TARGETS = [
-    ("renderer/blockentity/ChestRenderer.java", "createSingleBodyLayer", "chest"),
-    ("renderer/blockentity/ConduitRenderer.java", "createEyeLayer", "conduit_eye"),
-    ("renderer/blockentity/BellRenderer.java", "createBodyLayer", "bell"),
-    ("renderer/blockentity/DecoratedPotRenderer.java", "createBaseLayer", "decorated_pot"),
-    ("renderer/blockentity/BedRenderer.java", "createLayer", "bed"),
-    ("model/ShulkerModel.java", "createBodyLayer", "shulker_box"),
-    ("renderer/blockentity/SignRenderer.java", "createSignLayer", "sign"),
-    ("renderer/blockentity/BannerRenderer.java", "createBodyLayer", "banner"),
+    ("renderer/blockentity/ChestRenderer.java", "createSingleBodyLayer", None, None, "chest"),
+    ("renderer/blockentity/BellRenderer.java", "createBodyLayer", "renderer/blockentity/BellRenderer.java", "render", "bell"),
+    ("renderer/blockentity/DecoratedPotRenderer.java", "createBaseLayer", "renderer/blockentity/DecoratedPotRenderer.java", "render", "decorated_pot"),
+    ("model/ShulkerModel.java", "createBodyLayer", "renderer/blockentity/ShulkerBoxRenderer.java", "render", "shulker_box"),
+    ("renderer/blockentity/SignRenderer.java", "createSignLayer", "renderer/blockentity/SignRenderer.java", "render", "sign"),
+    ("renderer/blockentity/BannerRenderer.java", "createBodyLayer", "renderer/blockentity/BannerRenderer.java", "render", "banner"),
 ]
+
+# A poseStack op inside render(): translate / scale / a constant Y rotation. Facing-dependent
+# rotations (direction.getRotation(), rotationDegrees(<non-literal>)) are skipped — we seat the
+# model at its default orientation; per-block facing is applied separately via rotateY.
+PS_TRANSLATE = re.compile(r"poseStack\.translate\(\s*" + r",\s*".join([NUM] * 3))
+PS_SCALE = re.compile(r"poseStack\.scale\(\s*" + r",\s*".join([NUM] * 3))
+PS_ROT_CONST = re.compile(r"poseStack\.mulPose\(\s*Axis\.YP\.rotationDegrees\(\s*" + NUM + r"\s*\)")
+PS_ANY = re.compile(r"poseStack\.(translate|scale|mulPose)\(")
+
+
+def parse_transform(path, method):
+    """Parse the leading run of poseStack ops in render() into our transform op-list (16-unit
+    translates). Stops at the first control-flow keyword or the model's render call — i.e. the
+    common seating prefix before any facing/animation branching."""
+    text = open(path).read()
+    mi = re.search(r"\b" + re.escape(method) + r"\s*\(", text)
+    if not mi:
+        return []
+    i = text.index("{", mi.end())
+    depth, j = 0, i
+    while j < len(text):
+        c = text[j]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                break
+        j += 1
+    body = text[i : j + 1]
+    ops = []
+    for m in PS_ANY.finditer(body):
+        seg = body[m.start():]
+        t = PS_TRANSLATE.match(seg)
+        s = PS_SCALE.match(seg)
+        r = PS_ROT_CONST.match(seg)
+        if t:
+            ops.append(["t", f(float(t.group(1)) * 16), f(float(t.group(2)) * 16), f(float(t.group(3)) * 16)])
+        elif s:
+            ops.append(["s", f(s.group(1)), f(s.group(2)), f(s.group(3))])
+        elif r:
+            ops.append(["ry", f(r.group(1))])
+        # else: facing-dependent mulPose — skip it
+    return ops
 
 NUM = r"(-?\d+(?:\.\d+)?)f?"
 # addBox may be addBox(x,y,z,w,h,d) or addBox(x,y,z,w,h,d, CubeDeformation) etc; capture first 6.
@@ -154,7 +197,12 @@ def emit(name, cubes, size):
 def main():
     global SRC
     SRC = sys.argv[1]
-    for rel, method, name in TARGETS:
+    outdir = os.path.join(
+        os.path.dirname(__file__), "../../src/renderers/model/tileEntities/generated"
+    )
+    os.makedirs(outdir, exist_ok=True)
+    transforms = {}
+    for rel, method, rrel, rmethod, name in TARGETS:
         path = os.path.join(SRC, "net/minecraft/client", rel)
         if not os.path.exists(path):
             print(f"SKIP {name}: {rel} not found")
@@ -163,13 +211,31 @@ def main():
         if not cubes:
             print(f"SKIP {name}: method {method} not parsed in {rel}")
             continue
-        outdir = os.path.join(
-            os.path.dirname(__file__), "../../src/renderers/model/tileEntities/generated"
-        )
-        os.makedirs(outdir, exist_ok=True)
         with open(os.path.join(outdir, f"{name}.ts"), "w") as fh:
             fh.write(emit(name, cubes, size))
-        print(f"{name}: {len(cubes)} cubes from {rel}::{method} (tex {size[0]}x{size[1]}) -> generated/{name}.ts")
+        tinfo = ""
+        if rrel:
+            rpath = os.path.join(SRC, "net/minecraft/client", rrel)
+            ops = parse_transform(rpath, rmethod) if os.path.exists(rpath) else []
+            if ops:
+                transforms[name] = ops
+                tinfo = f", transform {len(ops)} ops"
+        print(f"{name}: {len(cubes)} cubes (tex {size[0]}x{size[1]}){tinfo} -> generated/{name}.ts")
+    # transforms map (imported by the registry)
+    tl = [
+        "// src/renderers/model/tileEntities/generated/transforms.ts",
+        "// AUTO-GENERATED by tools/extract-tile-entities/extract.py from each block entity's",
+        "// renderer render() poseStack ops (translate/scale/flip), facing rotation excluded.",
+        'import type { TransformOp } from "../index";',
+        "",
+        "export const TRANSFORMS: Record<string, TransformOp[]> = {",
+    ]
+    for name, ops in transforms.items():
+        tl.append(f"  {name}: {ops}," .replace("'", '"'))
+    tl += ["};", ""]
+    with open(os.path.join(outdir, "transforms.ts"), "w") as fh:
+        fh.write("\n".join(tl))
+    print("transforms ->", {k: v for k, v in transforms.items()})
 
 
 if __name__ == "__main__":
