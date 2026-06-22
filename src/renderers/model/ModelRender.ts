@@ -204,13 +204,21 @@ export class ModelRender extends Render {
     for (const child of [...this.scene.children]) {
       if (child.userData.renderType !== "model") continue;
       this.scene.remove(child);
-      const mesh = child as THREE.InstancedMesh;
-      if (mesh.geometry) mesh.geometry.dispose();
-      const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
-      const mats = Array.isArray(mat) ? mat : mat ? [mat] : [];
-      for (const m of mats) {
-        if (!isPlaceholderMaterial(m)) m.dispose();
-      }
+      // Recurse: a normal block is a single top-level InstancedMesh, but a tile-entity block is a
+      // Group of nested meshes, so walk every descendant. Each render builds fresh geometry and
+      // textures (loadMaterials makes a new THREE.Texture per call), so disposing the map here frees
+      // it without affecting a later render.
+      child.traverse((node) => {
+        if (!(node instanceof THREE.Mesh)) return;
+        node.geometry?.dispose();
+        const mat = node.material as THREE.Material | THREE.Material[] | undefined;
+        const mats = Array.isArray(mat) ? mat : mat ? [mat] : [];
+        for (const m of mats) {
+          if (isPlaceholderMaterial(m)) continue;
+          (m as THREE.MeshBasicMaterial).map?.dispose();
+          m.dispose();
+        }
+      });
     }
     this.instances.clear();
     this.placementsByKey.clear();
