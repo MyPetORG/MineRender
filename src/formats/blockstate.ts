@@ -107,6 +107,13 @@ export function resolveBlockStateVariant(
     if (!keyMatches(key, props)) continue;
     return toResolved(spec);
   }
+  // No key matched. For a stateless request (empty variant) fall back to the first declared variant,
+  // so a block whose every variant is keyed on properties (doors, trapdoors) renders a representative
+  // default state instead of nothing. A non-empty but unmatched variant still returns null.
+  if (variant === "") {
+    const first = Object.values(bs.variants)[0];
+    return first ? toResolved(first) : null;
+  }
   return null;
 }
 
@@ -141,6 +148,12 @@ export function resolveMultipart(bs: BlockStateJson, variant: string): ResolvedV
     if (!matchesWhen(part.when, props)) continue;
     const r = toResolved(part.apply);
     if (r) out.push(r);
+  }
+  // Stateless request that matched no part (e.g. a wall, whose post is gated on up=true): fall back
+  // to the first part so the block shows its base shape instead of nothing.
+  if (out.length === 0 && variant === "") {
+    const first = bs.multipart[0] && toResolved(bs.multipart[0].apply);
+    if (first) out.push(first);
   }
   return out;
 }

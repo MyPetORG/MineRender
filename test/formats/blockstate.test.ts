@@ -76,6 +76,20 @@ describe("resolveBlockStateVariant", () => {
     expect(resolveBlockStateVariant(bs, "axis=x")).toBeNull();
   });
 
+  it("falls back to the first variant for a stateless request (doors/trapdoors)", () => {
+    // Every variant is keyed on properties — no "" key. Rendering by name with no state should
+    // still produce a representative model rather than nothing.
+    const bs: BlockStateJson = {
+      variants: {
+        "facing=east,half=lower,hinge=left,open=false": { model: "minecraft:block/acacia_door_bl" },
+        "facing=west,half=upper,hinge=right,open=true": { model: "minecraft:block/acacia_door_tr" },
+      },
+    };
+    expect(resolveBlockStateVariant(bs, "")?.model).toBe("block/acacia_door_bl");
+    // a non-empty but unmatched variant still returns null
+    expect(resolveBlockStateVariant(bs, "facing=south")).toBeNull();
+  });
+
   it("returns null for a multipart blockstate (unsupported)", () => {
     const bs: BlockStateJson = {
       multipart: [{ apply: { model: "minecraft:block/glass_pane_post" } }],
@@ -132,5 +146,20 @@ describe("resolveMultipart", () => {
     };
     expect(resolveMultipart(bs, "north=false,south=true")).toHaveLength(1);
     expect(resolveMultipart(bs, "north=false,south=false")).toHaveLength(0);
+  });
+
+  it("falls back to the first part for a stateless request matching nothing (walls)", () => {
+    // A wall's post is gated on up=true, so an empty state matches no part; render the post anyway.
+    const wallBs: BlockStateJson = {
+      multipart: [
+        { when: { up: "true" }, apply: { model: "minecraft:block/andesite_wall_post" } },
+        { when: { north: "low" }, apply: { model: "minecraft:block/andesite_wall_side" } },
+      ],
+    };
+    const parts = resolveMultipart(wallBs, "");
+    expect(parts).toHaveLength(1);
+    expect(parts[0]!.model).toBe("block/andesite_wall_post");
+    // a non-empty state that matches nothing still yields nothing
+    expect(resolveMultipart(wallBs, "up=false,north=none")).toHaveLength(0);
   });
 });
