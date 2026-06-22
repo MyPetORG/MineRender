@@ -391,6 +391,13 @@ export abstract class Render {
    */
   toImage(trim = false, mime = "image/png"): string {
     if (!this.renderer) return "";
+    // Draw the current scene synchronously so the snapshot is current regardless of the animation
+    // loop — e.g. in a background/hidden tab where requestAnimationFrame is throttled and the loop
+    // isn't painting. Skip when attached (the host owns rendering for the shared scene).
+    if (!this.contextLost && !this.attached) {
+      if (this.composer) this.composer.render();
+      else this.renderer.render(this.scene, this.camera);
+    }
     const canvas = this.renderer.domElement;
     if (!trim || typeof document === "undefined") return canvas.toDataURL(mime);
 
