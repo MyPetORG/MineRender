@@ -528,10 +528,17 @@ export class ModelRender extends Render {
       // cutout in the SAME opaque pass — NOT transparent:true, which would depth-sort them and
       // x-ray near geometry. DoubleSide is wrong here: a torch's 2px billboard planes would each
       // draw both faces, showing the torch doubled.
-      const opaque = isFullyOpaque(image);
+      // Water is rendered see-through (vanilla's translucent layer): blend it with depthWrite off
+      // so blocks behind it show through. Its opaque texture would otherwise be a solid cube.
+      const translucent = value.includes("water");
+      const opaque = isFullyOpaque(image) && !translucent;
       materials[value] = new THREE.MeshBasicMaterial({
         map: texture,
-        ...(opaque ? {} : { alphaTest: 0.5 }),
+        ...(translucent
+          ? { transparent: true, opacity: 0.72, depthWrite: false }
+          : opaque
+            ? {}
+            : { alphaTest: 0.5 }),
       });
     }
     return materials;
