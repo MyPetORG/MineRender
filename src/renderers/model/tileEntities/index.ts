@@ -27,6 +27,8 @@ export interface TileEntityDef {
    * order, that seats a model authored in centered model space into the 16-unit block cell.
    */
   transform?: TransformOp[];
+  /** Keep alpha cutout (alphaTest) for entities with see-through gaps (e.g. the conduit cage). */
+  cutout?: boolean;
 }
 
 // Sign wood types: one geometry + transform, per-wood texture (entity/signs/<wood>.png).
@@ -49,11 +51,12 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
   chest: { model: chestModel, texture: "chest/normal" },
   trapped_chest: { model: chestModel, texture: "chest/trapped" },
   ender_chest: { model: chestModel, texture: "chest/ender" },
-  conduit: { model: conduitModel, texture: "conduit/base" },
+  conduit: { model: conduitModel, texture: "conduit/base", cutout: true },
   shulker_box: {
     model: shulker_boxModel,
     texture: "shulker/shulker",
     transform: TRANSFORMS.shulker_box,
+    cutout: true,
   },
   white_banner: { model: bannerModel, texture: "banner/base", transform: TRANSFORMS.banner },
 };

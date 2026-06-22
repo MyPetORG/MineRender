@@ -411,6 +411,14 @@ export class ModelRender extends Render {
         if (node instanceof THREE.Mesh) {
           const mat = node.material as THREE.MeshBasicMaterial;
           mat.map = texture;
+          // Most block entities are fully opaque, so ignore the texture's alpha entirely (the entity
+          // default transparent+DoubleSide+alphaTest made semi-transparent shulker texels translucent
+          // and cut holes in solid faces). Cutout entities (e.g. the conduit cage) keep alphaTest.
+          mat.transparent = false;
+          // Low threshold: discard only ~fully-transparent texels (shaping e.g. the shulker dome's
+          // bevelled corners / conduit cage), keep semi-transparent ones and render them opaque.
+          mat.alphaTest = def.cutout ? 0.1 : 0;
+          mat.side = THREE.FrontSide;
           mat.needsUpdate = true;
         }
       });
