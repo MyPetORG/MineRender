@@ -14,7 +14,10 @@ export interface TileEntityDef {
 }
 
 const TILE_ENTITIES: Record<string, TileEntityDef> = {
+  // Chests share one geometry; only the texture differs.
   chest: { model: chestModel, texture: "chest/normal" },
+  trapped_chest: { model: chestModel, texture: "chest/trapped" },
+  ender_chest: { model: chestModel, texture: "chest/ender" },
 };
 
 /** Look up a tile-entity definition by block name (with or without a "minecraft:" namespace). */
