@@ -59,6 +59,7 @@ export abstract class Render {
   private frameHandle = 0;
   private lastFrameTime = 0;
   private onScreen = true; // for pauseHidden
+  private contextLost = false; // true while the WebGL context is lost (e.g. evicted past the browser cap)
   private stats?: Stats;
   private intersectionObserver?: IntersectionObserver;
   private resizeObserver?: ResizeObserver;
@@ -126,6 +127,12 @@ export abstract class Render {
     });
     this.renderer.setSize(width, height);
     this.element.appendChild(this.renderer.domElement);
+
+    // Handle WebGL context loss. Browsers cap simultaneous live contexts (~16) and evict the oldest;
+    // a lost context makes THREE throw inside render() (gl.getShaderInfoLog() returns null →
+    // `.trim()` of null), which would spam every frame. Pause drawing while lost, resume on restore.
+    this.renderer.domElement.addEventListener("webglcontextlost", this.onContextLost);
+    this.renderer.domElement.addEventListener("webglcontextrestored", this.onContextRestored);
 
     // Optional SSAA: route rendering through an EffectComposer that supersamples the scene
     // (renders it several times per frame, jittered) for the smoothest geometry edges. The
@@ -339,6 +346,9 @@ export abstract class Render {
       // pauseHidden: skip rendering while the canvas is scrolled off-screen or the tab is hidden.
       if (this.options.pauseHidden && (!this.onScreen || this.isDocumentHidden())) return;
 
+      // Don't draw on a lost context — THREE throws inside render() until it's restored.
+      if (this.contextLost) return;
+
       // frameRateLimit: throttle to at most N renders per second (-1 = uncapped).
       const limit = this.options.frameRateLimit;
       if (limit > 0) {
@@ -360,6 +370,15 @@ export abstract class Render {
   private isDocumentHidden(): boolean {
     return typeof document !== "undefined" && document.hidden;
   }
+
+  // preventDefault() signals the browser we'll handle restoration, so it fires webglcontextrestored.
+  private readonly onContextLost = (e: Event): void => {
+    e.preventDefault();
+    this.contextLost = true;
+  };
+  private readonly onContextRestored = (): void => {
+    this.contextLost = false;
+  };
 
   stop(): void {
     this.running = false;
@@ -448,6 +467,11 @@ export abstract class Render {
         (mat as THREE.MeshBasicMaterial).map?.dispose();
         mat.dispose();
       }
+      this.renderer?.domElement.removeEventListener("webglcontextlost", this.onContextLost);
+      this.renderer?.domElement.removeEventListener("webglcontextrestored", this.onContextRestored);
+      // Force the GPU context to be released now rather than at GC, so churning many renderers
+      // (e.g. a large gallery) doesn't pile up live contexts and trip the browser's ~16 cap.
+      this.renderer?.forceContextLoss();
       this.renderer?.dispose();
       this.renderer?.domElement.remove();
     }
