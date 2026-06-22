@@ -27,9 +27,16 @@ export interface ModelDisplayTransform {
 }
 export type ModelDisplay = Record<string, ModelDisplayTransform>;
 
+/**
+ * A texture value in a model's `textures` map. Usually a string (a texture path or a `#ref`), but
+ * as of MC 26.2 it can also be an object carrying sprite metadata, e.g. stained glass:
+ * `{ "sprite": "minecraft:block/red_stained_glass", "force_translucent": true }`.
+ */
+export type TextureValue = string | { sprite: string; force_translucent?: boolean };
+
 export interface ModelJson {
   parent?: string;
-  textures?: Record<string, string>;
+  textures?: Record<string, TextureValue>;
   elements?: ModelElement[];
   ambientocclusion?: boolean;
   display?: ModelDisplay;
@@ -39,6 +46,8 @@ export interface ResolvedModel {
   elements: ModelElement[];
   /** Merged item-display poses through the parent chain (undefined if none defined). */
   display?: ModelDisplay;
+  /** A texture declared `force_translucent` (stained glass, tinted glass…): render blended, not opaque. */
+  forceTranslucent?: boolean;
 }
 export type ModelLoader = (name: string) => Promise<ModelJson>;
 
@@ -73,8 +82,20 @@ export async function resolveModel(name: string, load: ModelLoader): Promise<Res
   const textures: Record<string, string> = {};
   let elements: ModelElement[] = [];
   const display: ModelDisplay = {};
+  let forceTranslucent = false;
   for (const json of chain) {
-    if (json.textures) Object.assign(textures, json.textures);
+    if (json.textures) {
+      // Normalise 26.2 texture objects ({ sprite, force_translucent }) down to their sprite path so
+      // `deref` (and the renderer) keep seeing plain strings; remember if any forces translucency.
+      for (const [key, value] of Object.entries(json.textures)) {
+        if (typeof value === "string") {
+          textures[key] = value;
+        } else {
+          textures[key] = value.sprite;
+          if (value.force_translucent) forceTranslucent = true;
+        }
+      }
+    }
     if (json.elements) elements = json.elements; // nearest-defined wins
     if (json.display) Object.assign(display, json.display); // per-context: child overrides parent
   }
@@ -94,5 +115,6 @@ export async function resolveModel(name: string, load: ModelLoader): Promise<Res
     textures,
     elements: resolvedElements,
     display: Object.keys(display).length ? display : undefined,
+    forceTranslucent: forceTranslucent || undefined,
   };
 }

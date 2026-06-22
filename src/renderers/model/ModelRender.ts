@@ -600,12 +600,17 @@ export class ModelRender extends Render {
       // draw both faces, showing the torch doubled.
       // Water is rendered see-through (vanilla's translucent layer): blend it with depthWrite off
       // so blocks behind it show through. Its opaque texture would otherwise be a solid cube.
-      const translucent = value.includes("water");
+      // Stained/tinted glass declare `force_translucent` in the model (resolved.forceTranslucent):
+      // blend the same way, but drive transparency from the texture's own alpha (no opacity dim) —
+      // alphaTest:0.5 would otherwise punch holes in their semi-transparent texels and render the
+      // rest opaque.
+      const water = value.includes("water");
+      const translucent = water || resolved.forceTranslucent === true;
       const opaque = isFullyOpaque(image) && !translucent;
       materials[value] = new THREE.MeshBasicMaterial({
         map: texture,
         ...(translucent
-          ? { transparent: true, opacity: 0.72, depthWrite: false }
+          ? { transparent: true, depthWrite: false, ...(water ? { opacity: 0.72 } : {}) }
           : opaque
             ? {}
             : { alphaTest: 0.5 }),

@@ -55,6 +55,32 @@ describe("resolveModel", () => {
     expect(resolved.display).toBeUndefined();
   });
 
+  it("normalizes 26.2 texture objects to their sprite and flags force_translucent", async () => {
+    const m: Record<string, ModelJson> = {
+      "block/red_stained_glass": {
+        parent: "block/cube_all",
+        textures: { all: { sprite: "block/red_stained_glass", force_translucent: true } },
+      },
+      "block/cube_all": {
+        parent: "block/cube",
+        textures: { north: "#all" },
+      },
+      "block/cube": {
+        elements: [{ from: [0, 0, 0], to: [16, 16, 16], faces: { north: { texture: "#north" } } }],
+      },
+    };
+    const resolved = await resolveModel("block/red_stained_glass", async (n) => m[n]!);
+    // The object collapses to its sprite path, so #-deref still works through the chain.
+    expect(resolved.textures.all).toBe("block/red_stained_glass");
+    expect(resolved.elements[0]!.faces.north!.texture).toBe("block/red_stained_glass");
+    expect(resolved.forceTranslucent).toBe(true);
+  });
+
+  it("leaves forceTranslucent undefined for ordinary (string) textures", async () => {
+    const resolved = await resolveModel("block/stone", async (n) => models[n]!);
+    expect(resolved.forceTranslucent).toBeUndefined();
+  });
+
   it("preserves an element's shade flag (used by respectShade)", async () => {
     const m: Record<string, ModelJson> = {
       "block/torch": {
