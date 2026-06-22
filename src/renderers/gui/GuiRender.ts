@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Render } from "../../core/Render";
 import type { RenderOptions, RenderType } from "../../core/types";
+import { createTexture } from "../../core/texture";
 import type { DeepPartial } from "../../core/types";
 import { McAssetCloudSource, type AssetSource } from "../../assets/source";
 import { AssetCache } from "../../assets/cache";
@@ -71,6 +72,7 @@ export function buildLayerMaterial(canvas: HTMLCanvasElement): THREE.MeshBasicMa
   const texture = new THREE.CanvasTexture(canvas);
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
+  texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
   return new THREE.MeshBasicMaterial({
     map: texture,
@@ -180,10 +182,7 @@ export class GuiRender extends Render {
           material = buildLayerMaterial(cropped);
         } else {
           // Fallback: full texture (canvas unavailable; jsdom without canvas).
-          const texture = new THREE.Texture(image as unknown as HTMLImageElement);
-          texture.magFilter = THREE.NearestFilter;
-          texture.minFilter = THREE.NearestFilter;
-          texture.needsUpdate = true;
+          const texture = createTexture(image);
           material = new THREE.MeshBasicMaterial({
             map: texture,
             transparent: true,
@@ -193,10 +192,7 @@ export class GuiRender extends Render {
         }
       } else {
         // No UV crop — use full image as texture.
-        const texture = new THREE.Texture(image as unknown as HTMLImageElement);
-        texture.magFilter = THREE.NearestFilter;
-        texture.minFilter = THREE.NearestFilter;
-        texture.needsUpdate = true;
+        const texture = createTexture(image);
         material = new THREE.MeshBasicMaterial({
           map: texture,
           transparent: true,

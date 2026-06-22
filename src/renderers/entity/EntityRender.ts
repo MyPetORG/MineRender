@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { Render } from "../../core/Render";
 import type { RenderOptions, RenderType, DeepPartial } from "../../core/types";
+import { createTexture } from "../../core/texture";
 import { McAssetCloudSource, type AssetSource } from "../../assets/source";
 import { AssetCache } from "../../assets/cache";
 import { loadJson, loadTextureImage } from "../../assets/loaders";
@@ -100,10 +101,7 @@ export class EntityRender extends Render {
           ),
         );
         const image = await loadTextureImage(this.source, `entity/${entity.texture}`, this.cache);
-        const texture = new THREE.Texture(image as unknown as HTMLImageElement);
-        texture.magFilter = THREE.NearestFilter;
-        texture.minFilter = THREE.NearestFilter;
-        texture.needsUpdate = true;
+        const texture = createTexture(image);
 
         const obj = buildEntityModel(resolved, image.width, image.height, entity.textureScale ?? 1);
         obj.traverse((node) => {

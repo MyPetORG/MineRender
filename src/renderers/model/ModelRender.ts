@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { Render } from "../../core/Render";
 import type { RenderOptions, RenderType, DeepPartial } from "../../core/types";
+import { createTexture } from "../../core/texture";
 import { McAssetCloudSource, normalizeName, type AssetSource } from "../../assets/source";
 import { AssetCache } from "../../assets/cache";
 import {
@@ -388,10 +389,7 @@ export class ModelRender extends Render {
   private async buildTileEntity(def: TileEntityDef, placements: Placement[]): Promise<void> {
     const resolved: ResolvedEntityModel = { groups: def.model.groups ?? [] };
     const image = await loadTextureImage(this.source, `entity/${def.texture}`, this.cache);
-    const texture = new THREE.Texture(image as unknown as HTMLImageElement);
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.needsUpdate = true;
+    const texture = createTexture(image);
 
     for (const placement of placements) {
       const obj = buildEntityModel(resolved, image.width, image.height, 1);
@@ -462,10 +460,7 @@ export class ModelRender extends Render {
       const value = resolved.textures[key];
       if (!value || value.startsWith("#")) continue;
       const image = await loadTextureImage(this.source, value, this.cache);
-      const texture = new THREE.Texture(image as unknown as HTMLImageElement);
-      texture.magFilter = THREE.NearestFilter;
-      texture.minFilter = THREE.NearestFilter;
-      texture.needsUpdate = true;
+      const texture = createTexture(image);
       const material = new THREE.MeshBasicMaterial({
         map: texture,
         transparent: true,
@@ -562,10 +557,7 @@ export class ModelRender extends Render {
       if (value.startsWith("#")) continue; // unresolved slot ref; faces use concrete values
       if (materials[value]) continue; // dedup: same concrete texture path
       const image = await loadTextureImage(this.source, value, this.cache);
-      const texture = new THREE.Texture(image as unknown as HTMLImageElement);
-      texture.magFilter = THREE.NearestFilter;
-      texture.minFilter = THREE.NearestFilter;
-      texture.needsUpdate = true;
+      const texture = createTexture(image);
       await this.setupAnimation(texture, image, value);
       // Render everything in the OPAQUE pass. Cutout textures (leaves, glass, doors, torches)
       // use alphaTest to discard their transparent texels — a hard cutout, NOT `transparent:true`.

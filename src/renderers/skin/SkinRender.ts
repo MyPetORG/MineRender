@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { Render } from "../../core/Render";
 import type { RenderOptions, RenderType, DeepPartial } from "../../core/types";
+import { createTexture } from "../../core/texture";
 import { buildSkinGeometry, buildCape } from "./geometry";
 import { detectSlim } from "./slim";
 import { resolveSkinUrl, isSkinSource, type SkinSource } from "./source";
@@ -167,10 +168,6 @@ export class SkinRender extends Render {
   }
 
   private makeTexture(image: ImageBitmap | HTMLImageElement): THREE.Texture {
-    const texture = new THREE.Texture(image as unknown as HTMLImageElement);
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.needsUpdate = true;
-    return texture;
+    return createTexture(image);
   }
 }
