@@ -8,6 +8,7 @@ import { signModel } from "./generated/sign";
 import { bannerModel } from "./generated/banner";
 import { skullModel } from "./generated/skull";
 import { decorated_potModel } from "./generated/decorated_pot";
+import { copper_golem_statueModel } from "./generated/copper_golem_statue";
 import { TRANSFORMS } from "./generated/transforms";
 import { conduitModel } from "./conduit";
 import { cubeModel } from "./cube";
@@ -180,20 +181,30 @@ for (const color of Object.keys(DYE_COLORS)) {
   };
 }
 
-// Placeholders (see ./cube): block entities with no usable geometry yet, shown as a representative
-// full-block cube so they render *something* colour-appropriate instead of nothing.
+// Copper golem statues: real geometry, extracted from 26.2 by tools/extract-tile-entities/
+// extract_new_era.py (the statue reuses the live mob's CopperGolemModel.createBodyLayer). Transform
+// from the renderer's Matrix4f translate + the statue model's setupAnim flip (root.zRot = PI).
+const COPPER_GOLEM_STATUE_TRANSFORM: TransformOp[] = [
+  ["t", 8, 0, 8],
+  ["s", -1, -1, 1],
+];
 const COPPER_GOLEM_TEXTURES: Record<string, string> = {
-  copper_golem_statue: "copper_block",
-  exposed_copper_golem_statue: "exposed_copper",
-  weathered_copper_golem_statue: "weathered_copper",
-  oxidized_copper_golem_statue: "oxidized_copper",
+  copper_golem_statue: "copper_golem",
+  exposed_copper_golem_statue: "copper_golem_exposed",
+  weathered_copper_golem_statue: "copper_golem_weathered",
+  oxidized_copper_golem_statue: "copper_golem_oxidized",
 };
 for (const [name, tex] of Object.entries(COPPER_GOLEM_TEXTURES)) {
-  const def: TileEntityDef = { model: cubeModel, texture: `block/${tex}` };
+  const def: TileEntityDef = {
+    model: copper_golem_statueModel,
+    texture: `entity/copper_golem/${tex}`,
+    transform: COPPER_GOLEM_STATUE_TRANSFORM,
+  };
   TILE_ENTITIES[name] = def;
   TILE_ENTITIES[`waxed_${name}`] = def;
 }
-// The end portal/gateway read as a dark void; the dragon head as dark obsidian-like geometry.
+// Placeholders (see ./cube): the end portal/gateway read as a dark void; the dragon head as dark
+// obsidian-like geometry (its bespoke model still isn't box-extractable).
 TILE_ENTITIES.end_portal = { model: cubeModel, texture: "block/black_concrete" };
 TILE_ENTITIES.end_gateway = { model: cubeModel, texture: "block/black_concrete" };
 TILE_ENTITIES.dragon_head = { model: cubeModel, texture: "block/obsidian" };

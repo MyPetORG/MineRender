@@ -60,12 +60,18 @@ describe("getTileEntity", () => {
     expect(rotated.length).toBeGreaterThan(0);
   });
 
-  it("registers cube placeholders (copper golem, portals, dragon head) with representative textures", () => {
-    expect(getTileEntity("copper_golem_statue")?.texture).toBe("block/copper_block");
-    expect(getTileEntity("oxidized_copper_golem_statue")?.texture).toBe("block/oxidized_copper");
-    expect(getTileEntity("waxed_weathered_copper_golem_statue")?.texture).toBe(
-      "block/weathered_copper",
+  it("uses real extracted geometry for copper golem statues (not the placeholder cube)", () => {
+    const def = getTileEntity("copper_golem_statue")!;
+    expect(def.texture).toBe("entity/copper_golem/copper_golem");
+    // A humanoid statue: body/head/antenna/arms/legs — many more cubes than the 1-cube placeholder.
+    expect(def.model.groups![0]!.cubes.length).toBeGreaterThan(5);
+    expect(def.transform).toBeDefined();
+    expect(getTileEntity("waxed_oxidized_copper_golem_statue")?.texture).toBe(
+      "entity/copper_golem/copper_golem_oxidized",
     );
+  });
+
+  it("still registers cube placeholders for portals + dragon head", () => {
     expect(getTileEntity("end_portal")?.texture).toBe("block/black_concrete");
     expect(getTileEntity("dragon_wall_head")).toBeDefined();
   });
