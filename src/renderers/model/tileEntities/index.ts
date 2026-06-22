@@ -144,6 +144,20 @@ for (const [name, texture] of Object.entries(SKULL_TEXTURES)) {
   TILE_ENTITIES[name.replace("_skull", "_wall_skull").replace("_head", "_wall_head")] = def;
 }
 
+// Copper chests: the single-chest geometry with a per-oxidation texture (entity/chest/copper*).
+// Waxing changes nothing visually, so each waxed_* variant reuses its unwaxed texture.
+const COPPER_CHEST_TEXTURES: Record<string, string> = {
+  copper_chest: "copper",
+  exposed_copper_chest: "copper_exposed",
+  weathered_copper_chest: "copper_weathered",
+  oxidized_copper_chest: "copper_oxidized",
+};
+for (const [name, tex] of Object.entries(COPPER_CHEST_TEXTURES)) {
+  const def: TileEntityDef = { model: chestModel, texture: `entity/chest/${tex}` };
+  TILE_ENTITIES[name] = def;
+  TILE_ENTITIES[`waxed_${name}`] = def;
+}
+
 // Coloured shulker boxes: same geometry/transform as the default, but a dedicated texture per
 // colour (shulker_<color>.png) rather than a tint.
 for (const color of Object.keys(DYE_COLORS)) {

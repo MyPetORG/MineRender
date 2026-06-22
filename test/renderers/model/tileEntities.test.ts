@@ -50,6 +50,13 @@ describe("getTileEntity", () => {
     expect(getTileEntity("creeper_head")?.model.groups![0]!.cubes).toHaveLength(1);
   });
 
+  it("registers copper chests (oxidation states + waxed) on the chest model", () => {
+    expect(getTileEntity("copper_chest")?.texture).toBe("entity/chest/copper");
+    expect(getTileEntity("oxidized_copper_chest")?.texture).toBe("entity/chest/copper_oxidized");
+    // Waxed reuses the unwaxed texture.
+    expect(getTileEntity("waxed_exposed_copper_chest")?.texture).toBe("entity/chest/copper_exposed");
+  });
+
   it("registers coloured shulker boxes with a per-colour texture", () => {
     expect(getTileEntity("red_shulker_box")?.texture).toBe("entity/shulker/shulker_red");
     expect(getTileEntity("light_blue_shulker_box")?.texture).toBe(
