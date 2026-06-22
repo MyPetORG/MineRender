@@ -29,6 +29,9 @@ describe("getTileEntity", () => {
     // All 16 dye colors are registered.
     expect(getTileEntity("black_banner")?.tint).toBe(0x1d1d21);
     expect(getTileEntity("white_banner")?.tint).toBe(0xf9fffe);
+    // The flag (cube 0) is repositioned to hang from the crossbar — the renderer's runtime
+    // `this.flag.y = -32`, which the builder-only geometry would otherwise miss.
+    expect(getTileEntity("red_banner")?.model.groups![0]!.cubes[0]!.origin[1]).toBe(-32);
   });
 
   it("registers coloured shulker boxes with a per-colour texture", () => {

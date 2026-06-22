@@ -208,6 +208,24 @@ def parse_transform(path, methods):
             ops.extend(ops_from_body(text, body))
     return ops
 
+
+def parse_part_offsets(path, methods):
+    """Parse `this.<part>.{x,y,z} = <const>;` assignments in a renderer's render() — render-time part
+    repositioning the model builder doesn't express (e.g. BannerRenderer sets `this.flag.y = -32` so
+    the cloth hangs from the crossbar). Rotations (xRot/yRot/zRot) and non-constant/animated RHS
+    (which don't end in `<number>;`) are ignored."""
+    text = open(path).read()
+    offsets = {}
+    for method in methods:
+        body = method_body(text, method)
+        if not body:
+            continue
+        for m in re.finditer(r"this\.(\w+)\.([xyz])\s*=\s*" + NUM + r"\s*;", body):
+            offsets.setdefault(m.group(1), [0.0, 0.0, 0.0])["xyz".index(m.group(2))] = float(
+                m.group(3)
+            )
+    return {k: tuple(v) for k, v in offsets.items()}
+
 NUM = r"(-?\d+(?:\.\d+)?)f?"
 # addBox may be addBox(x,y,z,w,h,d) or addBox(x,y,z,w,h,d, CubeDeformation) etc; capture first 6.
 ADDBOX = re.compile(r"\.addBox\(\s*" + r",\s*".join([NUM] * 6))
@@ -265,7 +283,8 @@ def parse_builder(seg, off):
     return cubes
 
 
-def extract(path, method, skip_parts=()):
+def extract(path, method, skip_parts=(), part_offsets=None):
+    part_offsets = part_offsets or {}
     text = open(path).read()
     # isolate the method body (brace-match from `<method>(` to its closing brace)
     mi = re.search(r"\b" + re.escape(method) + r"\s*\(", text)
@@ -291,13 +310,17 @@ def extract(path, method, skip_parts=()):
     for stmt in re.split(r"addOrReplaceChild\(", body)[1:]:
         # Skip parts the renderer doesn't draw for the block (e.g. the shulker mob's "head").
         nm = re.match(r'\s*"?(\w+)"?', stmt)
-        if nm and nm.group(1).lower() in skip_parts:
+        partname = nm.group(1) if nm else ""
+        if partname.lower() in skip_parts:
             continue
-        # builder is everything up to the matching PartPose argument; offset is in the PartPose.
+        # builder is everything up to the matching PartPose argument; offset is in the PartPose,
+        # plus any render-time `this.<part>.{x,y,z}` repositioning from the renderer.
         off = (0.0, 0.0, 0.0)
         om = OFFSET.search(stmt)
         if om:
             off = (float(om.group(1)), float(om.group(2)), float(om.group(3)))
+        po = part_offsets.get(partname.lower(), (0.0, 0.0, 0.0))
+        off = (off[0] + po[0], off[1] + po[1], off[2] + po[2])
         # builder portion = up to the PartPose
         builder = stmt[: om.start()] if om else stmt
         cubes.extend(parse_builder(builder, off))
@@ -339,16 +362,20 @@ def main():
         if not os.path.exists(path):
             print(f"SKIP {name}: {rel} not found")
             continue
-        cubes, size = extract(path, method, skip_parts)
+        # Renderer-derived data: the poseStack transform and any render-time `this.<part>.{x,y,z}`
+        # repositioning (applied per part inside extract()).
+        ops, part_offsets = [], {}
+        if rrel:
+            rpath = os.path.join(SRC, "net/minecraft/client", rrel)
+            if os.path.exists(rpath):
+                ops = parse_transform(rpath, rmethod)
+                part_offsets = parse_part_offsets(rpath, rmethod)
+            if ops:
+                transforms[name] = ops
+        cubes, size = extract(path, method, skip_parts, part_offsets)
         if not cubes:
             print(f"SKIP {name}: method {method} not parsed in {rel}")
             continue
-        ops = []
-        if rrel:
-            rpath = os.path.join(SRC, "net/minecraft/client", rrel)
-            ops = parse_transform(rpath, rmethod) if os.path.exists(rpath) else []
-            if ops:
-                transforms[name] = ops
         # A transform with a negative Y scale (scale(1,-1,-1)) is a 180° flip that inverts the side
         # faces' texture V. Bake the compensation into the side UVs (swap v0/v1) so the model reads
         # right-side-up after the flip — fixes e.g. the shulker box's interlocking lid/base teeth.
