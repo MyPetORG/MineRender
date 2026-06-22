@@ -77,18 +77,46 @@ export interface TextureMeta {
   animation?: TextureAnimation;
 }
 
+/**
+ * Directory listing (mcasset.cloud ships a `_list.json` of filenames per directory). Cached so each
+ * directory is fetched once. Returns the set of filenames, or null when the source exposes no
+ * listing (then callers fall back to probing the file directly).
+ */
+async function loadDirListing(
+  source: AssetSource,
+  dirPath: string,
+  cache: AssetCache,
+): Promise<Set<string> | null> {
+  try {
+    const data = await loadJson<{ files?: string[] } | string[]>(
+      source,
+      `${dirPath}/_list.json`,
+      cache,
+    );
+    const files = Array.isArray(data) ? data : (data.files ?? []);
+    return new Set(files);
+  } catch {
+    return null;
+  }
+}
+
 /** Load a texture's `.png.mcmeta` (animation metadata), or null if the texture has none. */
 export async function loadTextureMeta(
   source: AssetSource,
   name: string,
   cache?: AssetCache,
 ): Promise<TextureMeta | null> {
+  const path = `/assets/minecraft/textures/${normalizeName(name)}.png.mcmeta`;
+  // The overwhelming majority of textures aren't animated. When the source exposes a directory
+  // listing, consult it first and skip the request entirely for textures with no `.mcmeta` — this
+  // avoids a guaranteed 404 per texture (hundreds of them) when rendering against the CDN.
+  if (cache) {
+    const slash = path.lastIndexOf("/");
+    const listing = await loadDirListing(source, path.slice(0, slash), cache);
+    if (listing && !listing.has(path.slice(slash + 1))) return null;
+  }
   try {
-    return await loadJson<TextureMeta>(
-      source,
-      `/assets/minecraft/textures/${normalizeName(name)}.png.mcmeta`,
-      cache,
-    );
+    return await loadJson<TextureMeta>(source, path, cache);
   } catch {
     return null; // no .mcmeta → not animated
   }
