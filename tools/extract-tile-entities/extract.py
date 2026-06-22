@@ -27,11 +27,12 @@ NUM = r"(-?\d+(?:\.\d+)?)f?"
 
 # Each target: the model file + layer-builder method (geometry), the renderer file + render method
 # (seating transform), and the output module name. renderer=None skips transform extraction.
+# (model_file, geom_method, renderer_file, [transform_methods], name, {skip_parts})
 TARGETS = [
-    ("renderer/blockentity/ChestRenderer.java", "createSingleBodyLayer", None, None, "chest"),
-    ("model/ShulkerModel.java", "createBodyLayer", "renderer/blockentity/ShulkerBoxRenderer.java", ["render"], "shulker_box"),
-    ("renderer/blockentity/SignRenderer.java", "createSignLayer", "renderer/blockentity/SignRenderer.java", ["translateSign", "renderSign"], "sign"),
-    ("renderer/blockentity/BannerRenderer.java", "createBodyLayer", "renderer/blockentity/BannerRenderer.java", ["render"], "banner"),
+    ("renderer/blockentity/ChestRenderer.java", "createSingleBodyLayer", None, None, "chest", set()),
+    ("model/ShulkerModel.java", "createBodyLayer", "renderer/blockentity/ShulkerBoxRenderer.java", ["render"], "shulker_box", {"head"}),
+    ("renderer/blockentity/SignRenderer.java", "createSignLayer", "renderer/blockentity/SignRenderer.java", ["translateSign", "renderSign"], "sign", set()),
+    ("renderer/blockentity/BannerRenderer.java", "createBodyLayer", "renderer/blockentity/BannerRenderer.java", ["render"], "banner", set()),
 ]
 
 # A poseStack op inside render(): translate / scale / a constant Y rotation. Facing-dependent
@@ -264,7 +265,7 @@ def parse_builder(seg, off):
     return cubes
 
 
-def extract(path, method):
+def extract(path, method, skip_parts=()):
     text = open(path).read()
     # isolate the method body (brace-match from `<method>(` to its closing brace)
     mi = re.search(r"\b" + re.escape(method) + r"\s*\(", text)
@@ -288,6 +289,10 @@ def extract(path, method):
     # splitting on `partDefinition.addOrReplaceChild` / `.addOrReplaceChild`)
     cubes = []
     for stmt in re.split(r"addOrReplaceChild\(", body)[1:]:
+        # Skip parts the renderer doesn't draw for the block (e.g. the shulker mob's "head").
+        nm = re.match(r'\s*"?(\w+)"?', stmt)
+        if nm and nm.group(1).lower() in skip_parts:
+            continue
         # builder is everything up to the matching PartPose argument; offset is in the PartPose.
         off = (0.0, 0.0, 0.0)
         om = OFFSET.search(stmt)
@@ -329,12 +334,12 @@ def main():
     )
     os.makedirs(outdir, exist_ok=True)
     transforms = {}
-    for rel, method, rrel, rmethod, name in TARGETS:
+    for rel, method, rrel, rmethod, name, skip_parts in TARGETS:
         path = os.path.join(SRC, "net/minecraft/client", rel)
         if not os.path.exists(path):
             print(f"SKIP {name}: {rel} not found")
             continue
-        cubes, size = extract(path, method)
+        cubes, size = extract(path, method, skip_parts)
         if not cubes:
             print(f"SKIP {name}: method {method} not parsed in {rel}")
             continue
