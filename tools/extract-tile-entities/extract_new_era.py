@@ -1,24 +1,29 @@
 #!/usr/bin/env python3
 """
-PROTOTYPE — extract block-entity geometry from the 26.x-era Minecraft client.
+Block-entity geometry extractor for the **26.x-era** Minecraft client.
 
-The 1.20.1-era extractor (extract.py) assumes geometry lives inline in a block-entity renderer and
-the transform is inline poseStack.translate/scale in render(). 26.x reorganised all of that, so this
-prototype follows the new shape end-to-end, demonstrated on the **copper golem statue** (a new 26.2
-block entity that extract.py cannot read):
+extract.py handles the ≤1.21.x era (geometry inline in a block-entity renderer, transform inline as
+poseStack ops in render()). 26.x reorganised all of that; this tool follows the new shape:
 
-  1. INDIRECTION  — geometry is registered by layer name in LayerDefinitions.createRoots() as
-                    `result.put(ModelLayers.COPPER_GOLEM, CopperGolemModel.createBodyLayer())`. So the
-                    statue reuses the live mob's model; we resolve the layer -> (class, method).
-  2. NESTING      — the model is a tree (root -> body -> head/arms, root -> legs). Parent PartPose
-                    offsets accumulate down the tree (the standing pose has no rotations, so summing
-                    offsets is exact; rotated poses would need full matrix composition — TODO).
-  3. NEW TRANSFORM— the poseStack transform moved into the renderer's Matrix4f
-                    (`new Matrix4f().translation(0.5,0,0.5).rotate(facing)`) plus the model's
-                    setupAnim field writes (`this.root.zRot = Math.PI` == the entity flip).
+  - INDIRECTION   geometry is registered by layer name in `LayerDefinitions.createRoots()` as
+                  `result.put(ModelLayers.X, SomeModel.createXxx())` — block-entity statues reuse the
+                  live MOB model. We resolve a ModelLayers name -> (model class, method).
+  - NESTING       parts form a tree (root -> body -> head/arms ...). Each part's PartPose offset and
+                  uniform .scaled() compose down the tree; with no PartPose ROTATION (true for the
+                  targets below) this bakes exactly into axis-aligned boxes.
+  - addBox forms  besides `texOffs(u,v).addBox(x,y,z,w,h,d)`, 26.x models also use named boxes
+                  `addBox("name", x,y,z,w,h,d)` and inline-UV boxes `addBox("name", x,y,z,w,h,d,u,v)`.
+  - TRANSFORM     moved out of render(); for the copper golem statue it's the renderer's
+                  `new Matrix4f().translation(...)` + the model's `setupAnim` (`root.zRot = PI`); the
+                  dragon head is a skull and reuses the skull transform.
 
-Geometry is still CubeListBuilder.addBox, so the box-UV unwrap + builder parser are reused verbatim
-from extract.py.
+Geometry is still CubeListBuilder.addBox, so the box-UV unwrap + number parsing come from extract.py.
+
+Covered: copper golem statue (8 variants), ender dragon head. NOT yet covered (documented TODOs):
+  - PartPose ROTATION on a nested part (piglin ears, dragon would-be poses) needs nested groups in the
+    entity model, not offset/scale baking;
+  - `.mirror(true/false)` UV mirroring (affects only the dragon's two tiny side "scale" boxes);
+  - helper-method following (`PiglinModel.addHead(mesh)`), so the piglin keeps its skull-box approx.
 
 Usage: python3 extract_new_era.py <decompiled-26.x-client-src>   (e.g. /tmp/mc262/src)
 """
@@ -26,9 +31,27 @@ import re
 import os
 import sys
 
-import extract  # reuse: NUM, f, face_uvs, parse_builder, parse_partpose, method_body, emit
+import extract  # NUM, TEXOFFS, f, face_uvs, parse_partpose, split_top_commas, method_body, emit
 
 CLIENT = "net/minecraft/client"
+
+# Each target: the ModelLayers name to resolve to geometry, the output model name, and how to derive
+# the placement transform ("matrix+setupanim" parses the renderer Matrix4f + statue setupAnim flip;
+# "skull" reuses the standard skull transform t(8,0,8)·scale(-1,-1,1)).
+NEW_ERA_TARGETS = [
+    {
+        "name": "copper_golem_statue",
+        "layer": "COPPER_GOLEM",
+        "transform": "matrix+setupanim",
+        "renderer": "renderer/blockentity/CopperGolemStatueBlockRenderer.java",
+        "anim_model": "model/object/statue/CopperGolemStatueModel.java",
+    },
+    {
+        "name": "dragon_head",
+        "layer": "DRAGON_SKULL",
+        "transform": "skull",
+    },
+]
 
 
 def read(src, rel):
@@ -37,8 +60,7 @@ def read(src, rel):
 
 
 def resolve_layer_geometry(src, layer_const):
-    """LayerDefinitions.createRoots() maps ModelLayers.<X> -> <Class>.<method>(). Resolve the class to
-    its source file via the import. Returns (model_rel_path, method)."""
+    """LayerDefinitions.createRoots(): ModelLayers.<X> -> <Class>.<method>(); resolve class -> file."""
     text = read(src, "model/geom/LayerDefinitions.java")
     m = re.search(r"ModelLayers\." + layer_const + r"\s*,\s*(\w+)\.(\w+)\(", text)
     if not m:
@@ -50,24 +72,77 @@ def resolve_layer_geometry(src, layer_const):
     return im.group(1).replace(".", "/") + ".java", method
 
 
-def parse_nested_geometry(src, model_rel, method):
-    """Parse a createXxxLayer whose parts form a TREE, accumulating parent offsets. Returns
-    (cubes, (tex_w, tex_h)). Offsets only (standing pose has no PartPose rotations)."""
+def parse_box(seg, start, tex):
+    """Parse one .addBox(...) at `start` into a cube dict (UNSCALED, origin = local addBox xyz), or
+    None. Handles a leading "name" string and an optional inline (texU,texV) after the 6 dims."""
+    k = start + len(".addBox(") - 1  # at '('
+    depth, e = 0, k
+    while e < len(seg):
+        if seg[e] == "(":
+            depth += 1
+        elif seg[e] == ")":
+            depth -= 1
+            if depth == 0:
+                break
+        e += 1
+    args = extract.split_top_commas(seg[k + 1 : e])
+    if args and args[0].strip().startswith('"'):  # named box: drop the name
+        args = args[1:]
+    nums = []
+    for a in args:
+        nm = re.fullmatch(extract.NUM, a.strip())
+        if not nm:  # stop at CubeDeformation / EnumSet / etc.
+            break
+        nums.append(float(nm.group(1)))
+    if len(nums) < 6:
+        return None
+    x, y, z, w, h, d = nums[:6]
+    u, v = (nums[6], nums[7]) if len(nums) >= 8 else tex  # inline UV overrides texOffs
+    return {
+        "origin": [x, y, z],
+        "size": [w, h, d],
+        "uv": {k2: [extract.f(n) for n in r] for k2, r in extract.face_uvs(u, v, w, h, d).items()},
+    }
+
+
+def parse_builder(seg, off, scale):
+    """Walk a CubeListBuilder chain in order; bake each box by the accumulated (off, uniform scale)."""
+    cubes = []
+    tex = (0.0, 0.0)
+    for m in re.finditer(r"\.texOffs\(|\.addBox\(", seg):
+        if seg[m.start() :].startswith(".texOffs("):
+            tm = extract.TEXOFFS.match(seg, m.start())
+            if tm:
+                tex = (float(tm.group(1)), float(tm.group(2)))
+            continue
+        box = parse_box(seg, m.start(), tex)
+        if not box:
+            continue
+        x, y, z = box["origin"]
+        w, h, d = box["size"]
+        box["origin"] = [extract.f(off[i] + scale * c) for i, c in enumerate((x, y, z))]
+        box["size"] = [extract.f(w * scale), extract.f(h * scale), extract.f(d * scale)]
+        cubes.append(box)
+    return cubes
+
+
+def parse_geometry(src, model_rel, method):
+    """Parse a createXxxLayer whose parts nest into a tree, composing PartPose offset + .scaled().
+    Returns (cubes, (tw, th)). Warns on any PartPose rotation (not representable by box baking)."""
     body = extract.method_body(read(src, model_rel), method)
     sm = re.search(r"LayerDefinition\.create\([^,]+,\s*(\d+)\s*,\s*(\d+)\)", body)
-    tw, th = (int(sm.group(1)), int(sm.group(2))) if sm else (64, 64)
+    size = (int(sm.group(1)), int(sm.group(2))) if sm else (64, 64)
 
-    abs_off = {}  # part-variable -> accumulated (x, y, z)
+    tf = {}  # part var -> (accumulated_offset, accumulated_scale)
     rm = re.search(r"(\w+)\s*=\s*\w+\.getRoot\(\)", body)
     if rm:
-        abs_off[rm.group(1)] = (0.0, 0.0, 0.0)
+        tf[rm.group(1)] = ((0.0, 0.0, 0.0), 1.0)
 
     cubes = []
     for m in re.finditer(r"(\w+)\.addOrReplaceChild\(", body):
-        recv = m.group(1)  # parent part the child is attached to
-        am = re.search(r"(\w+)\s*=\s*$", body[: m.start()])  # `PartDefinition <var> =` before recv
+        recv = m.group(1)
+        am = re.search(r"(\w+)\s*=\s*$", body[: m.start()])
         assigned = am.group(1) if am else None
-        # balanced extraction of the call's arguments
         k = body.index("(", m.start())
         depth, e = 0, k
         while e < len(body):
@@ -79,53 +154,56 @@ def parse_nested_geometry(src, model_rel, method):
                     break
             e += 1
         inner = body[k + 1 : e]
-        off, _rot, ppstart = extract.parse_partpose(inner)
-        parent = abs_off.get(recv, (0.0, 0.0, 0.0))
-        my = (parent[0] + off[0], parent[1] + off[1], parent[2] + off[2])
+        off, rot, ppstart = extract.parse_partpose(inner)
+        if any(abs(r) > 1e-6 for r in rot):
+            print(f"  WARN: PartPose rotation on a nested part is not baked (needs nested groups)")
+        tail = inner[ppstart:] if ppstart is not None else inner
+        sc_m = re.search(r"\.scaled\(\s*" + extract.NUM, tail)
+        scale = float(sc_m.group(1)) if sc_m else 1.0
+        p_off, p_scale = tf.get(recv, ((0.0, 0.0, 0.0), 1.0))
+        my_off = tuple(p_off[i] + p_scale * off[i] for i in range(3))
+        my_scale = p_scale * scale
         if assigned:
-            abs_off[assigned] = my
+            tf[assigned] = (my_off, my_scale)
         builder = inner[:ppstart] if ppstart is not None else inner
-        cubes.extend(extract.parse_builder(builder, my))
-    return cubes, (tw, th)
+        cubes.extend(parse_builder(builder, my_off, my_scale))
+    return cubes, size
 
 
-def parse_new_transform(src, renderer_rel, statue_model_rel):
-    """Reconstruct the block transform from its new homes: the renderer's Matrix4f translation and
-    the statue model's setupAnim root flip. Facing rotation is excluded (default orientation)."""
+def derive_transform(src, target):
+    """Return the placement transform ops for a target (printed for the registry; transforms are
+    stable + hand-kept there, like extract.py's). 'skull' reuses t(8,0,8)·scale(-1,-1,1)."""
+    if target["transform"] == "skull":
+        return [["t", 8, 0, 8], ["s", -1, -1, 1]]
     ops = []
-    rtext = read(src, renderer_rel) or ""
+    rtext = read(src, target["renderer"]) or ""
     tm = re.search(r"\.translation\(\s*" + r",\s*".join([extract.NUM] * 3), rtext)
     if tm:
         ops.append(["t"] + [extract.f(float(tm.group(i)) * 16) for i in (1, 2, 3)])
-    mtext = read(src, statue_model_rel) or ""
-    zm = re.search(r"this\.root\.zRot\s*=\s*([^;]+);", mtext)
+    atext = read(src, target["anim_model"]) or ""
+    zm = re.search(r"this\.root\.zRot\s*=\s*([^;]+);", atext)
     if zm and "Math.PI" in zm.group(1) and "/" not in zm.group(1):
-        ops.append(["s", -1, -1, 1])  # zRot = PI is a 180° turn about Z == scale(-1,-1,1)
+        ops.append(["s", -1, -1, 1])  # zRot = PI == 180° about Z == scale(-1,-1,1)
     return ops
 
 
 def main():
     src = sys.argv[1]
-    name = "copper_golem_statue"
-    model_rel, method = resolve_layer_geometry(src, "COPPER_GOLEM")
-    print(f"layer COPPER_GOLEM -> {model_rel} :: {method}")
-    cubes, size = parse_nested_geometry(src, model_rel, method)
-    ops = parse_new_transform(
-        src,
-        "renderer/blockentity/CopperGolemStatueBlockRenderer.java",
-        "model/object/statue/CopperGolemStatueModel.java",
-    )
-    # The transform flips Y (scale(-1,-1,1)); compensate the side faces' V like extract.py does.
-    if any(op[0] == "s" and op[2] < 0 for op in ops):
-        for c in cubes:
-            for face in ("left", "right", "front", "back"):
-                uv = c["uv"][face]
-                uv[1], uv[3] = uv[3], uv[1]
     outdir = os.path.join(os.path.dirname(__file__), "../../src/renderers/model/tileEntities/generated")
-    with open(os.path.join(outdir, f"{name}.ts"), "w") as fh:
-        fh.write(extract.emit(name, cubes, [], size))
-    print(f"{name}: {len(cubes)} cubes (tex {size[0]}x{size[1]}) -> generated/{name}.ts")
-    print(f"transform (paste into registry): {str(ops).replace(chr(39), '')}")
+    for t in NEW_ERA_TARGETS:
+        model_rel, method = resolve_layer_geometry(src, t["layer"])
+        cubes, size = parse_geometry(src, model_rel, method)
+        ops = derive_transform(src, t)
+        # The transforms flip Y (scale(.,-1,.)); compensate side-face V like extract.py.
+        if any(op[0] == "s" and op[2] < 0 for op in ops):
+            for c in cubes:
+                for face in ("left", "right", "front", "back"):
+                    c["uv"][face][1], c["uv"][face][3] = c["uv"][face][3], c["uv"][face][1]
+        with open(os.path.join(outdir, f"{t['name']}.ts"), "w") as fh:
+            fh.write(extract.emit(t["name"], cubes, [], size))
+        ops_ts = str(ops).replace("'", "")
+        print(f"{t['name']}: {model_rel}::{method} -> {len(cubes)} cubes (tex {size[0]}x{size[1]})")
+        print(f"  transform (for registry): {ops_ts}")
 
 
 if __name__ == "__main__":
