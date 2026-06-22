@@ -343,15 +343,23 @@ def main():
         if not cubes:
             print(f"SKIP {name}: method {method} not parsed in {rel}")
             continue
-        with open(os.path.join(outdir, f"{name}.ts"), "w") as fh:
-            fh.write(emit(name, cubes, size))
-        tinfo = ""
+        ops = []
         if rrel:
             rpath = os.path.join(SRC, "net/minecraft/client", rrel)
             ops = parse_transform(rpath, rmethod) if os.path.exists(rpath) else []
             if ops:
                 transforms[name] = ops
-                tinfo = f", transform {len(ops)} ops"
+        # A transform with a negative Y scale (scale(1,-1,-1)) is a 180° flip that inverts the side
+        # faces' texture V. Bake the compensation into the side UVs (swap v0/v1) so the model reads
+        # right-side-up after the flip — fixes e.g. the shulker box's interlocking lid/base teeth.
+        if any(op[0] == "s" and op[2] < 0 for op in ops):
+            for c in cubes:
+                for face in ("left", "right", "front", "back"):
+                    uv = c["uv"][face]
+                    uv[1], uv[3] = uv[3], uv[1]
+        with open(os.path.join(outdir, f"{name}.ts"), "w") as fh:
+            fh.write(emit(name, cubes, size))
+        tinfo = f", transform {len(ops)} ops" if ops else ""
         print(f"{name}: {len(cubes)} cubes (tex {size[0]}x{size[1]}){tinfo} -> generated/{name}.ts")
     # transforms map (imported by the registry)
     tl = [

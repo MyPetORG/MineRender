@@ -7,8 +7,8 @@ import type { EntityModelJson } from "../../../../formats/entity";
 export const shulker_boxModel: EntityModelJson = {
   groups: [
     { name: "shulker_box", pivot: [0, 0, 0], cubes: [
-      { origin: [-8, 8, -8], size: [16, 12, 16], uv: { top: [32, 0, 48, 16], bottom: [16, 0, 32, 16], left: [32, 16, 48, 28], front: [48, 16, 64, 28], right: [0, 16, 16, 28], back: [16, 16, 32, 28] } },
-      { origin: [-8, 16, -8], size: [16, 8, 16], uv: { top: [32, 28, 48, 44], bottom: [16, 28, 32, 44], left: [32, 44, 48, 52], front: [48, 44, 64, 52], right: [0, 44, 16, 52], back: [16, 44, 32, 52] } },
+      { origin: [-8, 8, -8], size: [16, 12, 16], uv: { top: [32, 0, 48, 16], bottom: [16, 0, 32, 16], left: [32, 28, 48, 16], front: [48, 28, 64, 16], right: [0, 28, 16, 16], back: [16, 28, 32, 16] } },
+      { origin: [-8, 16, -8], size: [16, 8, 16], uv: { top: [32, 28, 48, 44], bottom: [16, 28, 32, 44], left: [32, 52, 48, 44], front: [48, 52, 64, 44], right: [0, 52, 16, 44], back: [16, 52, 32, 44] } },
     ] },
   ],
 };
