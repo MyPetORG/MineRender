@@ -7,6 +7,7 @@ import { shulker_boxModel } from "./generated/shulker_box";
 import { signModel } from "./generated/sign";
 import { bannerModel } from "./generated/banner";
 import { skullModel } from "./generated/skull";
+import { decorated_potModel } from "./generated/decorated_pot";
 import { TRANSFORMS } from "./generated/transforms";
 import { conduitModel } from "./conduit";
 
@@ -36,6 +37,8 @@ export interface TileEntityDef {
   tintCube?: number;
   /** Cube indices the renderer hides for this variant (e.g. a wall banner's pole). */
   skipCubes?: number[];
+  /** Render both faces (flat zero-depth parts like the decorated pot's walls). */
+  doubleSide?: boolean;
 }
 
 // Minecraft dye colors (DyeColor textureDiffuseColor), used to tint banners/beds/etc.
@@ -80,6 +83,11 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
   trapped_chest: { model: chestModel, texture: "entity/chest/trapped" },
   ender_chest: { model: chestModel, texture: "entity/chest/ender" },
   conduit: { model: conduitModel, texture: "entity/conduit/base", cutout: true },
+  decorated_pot: {
+    model: decorated_potModel,
+    texture: "entity/decorated_pot/decorated_pot_base",
+    doubleSide: true,
+  },
   shulker_box: {
     model: shulker_boxModel,
     texture: "entity/shulker/shulker",
@@ -137,6 +145,8 @@ const SKULL_TEXTURES: Record<string, string> = {
   zombie_head: "entity/zombie/zombie",
   creeper_head: "entity/creeper/creeper",
   player_head: "entity/player/wide/steve",
+  // Piglin's head sits on the standard head box; its ears (a separate posed part) are omitted.
+  piglin_head: "entity/piglin/piglin",
 };
 for (const [name, texture] of Object.entries(SKULL_TEXTURES)) {
   const def: TileEntityDef = { model: skullModel, texture, transform: TRANSFORMS.skull };

@@ -21,6 +21,7 @@ Coordinate model (validated against the hand-authored chest):
 import re
 import sys
 import os
+import math
 
 SRC = None  # set from argv
 NUM = r"(-?\d+(?:\.\d+)?)f?"
@@ -36,6 +37,8 @@ TARGETS = [
     # Mob skulls/heads: an 8x8x8 head box (texOffs 0,0). renderSkull's floor branch
     # (direction == null) is kept; the wall branch is skipped like other facing branches.
     ("model/SkullModel.java", "createHeadModel", "renderer/blockentity/SkullBlockRenderer.java", ["renderSkull"], "skull", set()),
+    # Decorated pot: base layer (neck/top/bottom) + sides layer (4 walls rotated to face out).
+    ("renderer/blockentity/DecoratedPotRenderer.java", ["createBaseLayer", "createSidesLayer"], None, None, "decorated_pot", set()),
 ]
 
 # A poseStack op inside render(): translate / scale / a constant Y rotation. Facing-dependent
@@ -200,6 +203,45 @@ def split_top_commas(s):
     return parts
 
 
+def resolve_rot(expr):
+    """Evaluate a PartPose rotation argument (radians): a literal (1.5707964f), (float)Math.PI, or a
+    simple Math.PI arithmetic expression. Returns 0.0 for anything non-numeric (animated poses)."""
+    e = expr.replace("(float)", "").replace("Math.PI", repr(math.pi)).strip().rstrip("f")
+    if not e or not re.fullmatch(r"[-0-9.+*/() ]+", e):
+        return 0.0
+    try:
+        return float(eval(e, {"__builtins__": {}}, {}))  # arithmetic only (input sanitised above)
+    except Exception:
+        return 0.0
+
+
+PARTPOSE = re.compile(r"PartPose\.(offsetAndRotation|offset|rotation)\(")
+
+
+def parse_partpose(stmt):
+    """Parse the PartPose in an addOrReplaceChild statement into (offset, rotation, match_start).
+    offset() has 3 args, rotation() 3, offsetAndRotation() 6. PartPose.ZERO → no match."""
+    m = PARTPOSE.search(stmt)
+    if not m:
+        return (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), None
+    kind = m.group(1)
+    k = stmt.index("(", m.start())
+    d, e = 0, k
+    while e < len(stmt):
+        if stmt[e] == "(":
+            d += 1
+        elif stmt[e] == ")":
+            d -= 1
+            if d == 0:
+                break
+        e += 1
+    vals = [resolve_rot(a) for a in split_top_commas(stmt[k + 1 : e])]
+    vals += [0.0] * (6 - len(vals))
+    if kind == "rotation":
+        return (0.0, 0.0, 0.0), (vals[0], vals[1], vals[2]), m.start()
+    return (vals[0], vals[1], vals[2]), (vals[3], vals[4], vals[5]), m.start()
+
+
 def parse_transform(path, methods):
     """Parse the given transform method(s) (in order) of a renderer into our op-list, following the
     listed helper methods and skipping wall/negated branches."""
@@ -292,7 +334,7 @@ def extract(path, method, skip_parts=(), part_offsets=None):
     # isolate the method body (brace-match from `<method>(` to its closing brace)
     mi = re.search(r"\b" + re.escape(method) + r"\s*\(", text)
     if not mi:
-        return None, None
+        return [], [], None
     i = text.index("{", mi.end())
     depth, j = 0, i
     while j < len(text):
@@ -309,28 +351,54 @@ def extract(path, method, skip_parts=(), part_offsets=None):
 
     # split into addOrReplaceChild(...) statements (each ends at ");" balanced — approximate by
     # splitting on `partDefinition.addOrReplaceChild` / `.addOrReplaceChild`)
-    cubes = []
+    # Non-rotated parts merge into one main group (cube origins bake in the offset, as before).
+    # A part with a PartPose rotation becomes its own group with pivot=offset + rotation, so
+    # buildEntityModel rotates its cubes about the pivot (decorated pot sides, dragon jaw, …).
+    # Some builders are assigned to a local and reused across parts (the decorated pot's shared
+    # `CubeListBuilder cubeListBuilder = CubeListBuilder.create()...`); inline those references.
+    builder_vars = dict(
+        re.findall(r"CubeListBuilder\s+(\w+)\s*=\s*(CubeListBuilder\.create\(\)[^;]*);", body, re.S)
+    )
+    main_cubes = []
+    extra_groups = []
     for stmt in re.split(r"addOrReplaceChild\(", body)[1:]:
         # Skip parts the renderer doesn't draw for the block (e.g. the shulker mob's "head").
         nm = re.match(r'\s*"?(\w+)"?', stmt)
         partname = nm.group(1) if nm else ""
         if partname.lower() in skip_parts:
             continue
-        # builder is everything up to the matching PartPose argument; offset is in the PartPose,
-        # plus any render-time `this.<part>.{x,y,z}` repositioning from the renderer.
-        off = (0.0, 0.0, 0.0)
-        om = OFFSET.search(stmt)
-        if om:
-            off = (float(om.group(1)), float(om.group(2)), float(om.group(3)))
+        off, rot, ppstart = parse_partpose(stmt)
         po = part_offsets.get(partname.lower(), (0.0, 0.0, 0.0))
         off = (off[0] + po[0], off[1] + po[1], off[2] + po[2])
         # builder portion = up to the PartPose
-        builder = stmt[: om.start()] if om else stmt
-        cubes.extend(parse_builder(builder, off))
-    return cubes, (tw, th)
+        builder = stmt[:ppstart] if ppstart is not None else stmt
+        for var, expr in builder_vars.items():
+            builder = re.sub(r"\b" + re.escape(var) + r"\b", expr, builder)
+        cubes = parse_builder(builder, off)
+        if not cubes:
+            continue
+        if any(abs(r) > 1e-6 for r in rot):
+            extra_groups.append(
+                {"name": partname.lower(), "pivot": [f(o) for o in off], "rotation": rot, "cubes": cubes}
+            )
+        else:
+            main_cubes.extend(cubes)
+    return main_cubes, extra_groups, (tw, th)
 
 
-def emit(name, cubes, size):
+def emit_cube(c):
+    uv = c["uv"]
+    return (
+        "      { origin: %s, size: %s, uv: { top: %s, bottom: %s, left: %s, front: %s, right: %s, back: %s } },"
+        % (c["origin"], c["size"], uv["top"], uv["bottom"], uv["left"], uv["front"], uv["right"], uv["back"])
+    )
+
+
+def emit_group(header, cubes):
+    return [f"    {{ {header}, cubes: [", *[emit_cube(c) for c in cubes], "    ] },"]
+
+
+def emit(name, main_cubes, extra_groups, size):
     lines = [
         f"// src/renderers/model/tileEntities/generated/{name}.ts",
         "// AUTO-GENERATED by tools/extract-tile-entities/extract.py from Minecraft Java model",
@@ -340,15 +408,15 @@ def emit(name, cubes, size):
         f"// texture {size[0]}x{size[1]}",
         f"export const {name}Model: EntityModelJson = {{",
         "  groups: [",
-        f'    {{ name: "{name}", pivot: [0, 0, 0], cubes: [',
     ]
-    for c in cubes:
-        uv = c["uv"]
-        lines.append(
-            "      { origin: %s, size: %s, uv: { top: %s, bottom: %s, left: %s, front: %s, right: %s, back: %s } },"
-            % (c["origin"], c["size"], uv["top"], uv["bottom"], uv["left"], uv["front"], uv["right"], uv["back"])
-        )
-    lines += ["    ] },", "  ],", "};", ""]
+    if main_cubes:
+        lines += emit_group(f'name: "{name}", pivot: [0, 0, 0]', main_cubes)
+    for g in extra_groups:
+        # rotation in radians, as Minecraft PartPose stores it; buildEntityModel feeds it to Euler.
+        rot = "[%s, %s, %s]" % tuple(repr(round(r, 6)) for r in g["rotation"])
+        header = 'name: "%s", pivot: %s, rotation: %s' % (g["name"], g["pivot"], rot)
+        lines += emit_group(header, g["cubes"])
+    lines += ["  ],", "};", ""]
     return "\n".join(lines)
 
 
@@ -375,22 +443,31 @@ def main():
                 part_offsets = parse_part_offsets(rpath, rmethod)
             if ops:
                 transforms[name] = ops
-        cubes, size = extract(path, method, skip_parts, part_offsets)
-        if not cubes:
+        # geom_method may be a single method or a list (e.g. the decorated pot's base + sides layers).
+        main_cubes, extra_groups, size = [], [], (64, 64)
+        for meth in method if isinstance(method, list) else [method]:
+            mc, eg, sz = extract(path, meth, skip_parts, part_offsets)
+            main_cubes += mc
+            extra_groups += eg
+            if sz:
+                size = sz
+        all_cubes = main_cubes + [c for g in extra_groups for c in g["cubes"]]
+        if not all_cubes:
             print(f"SKIP {name}: method {method} not parsed in {rel}")
             continue
         # A transform with a negative Y scale (scale(1,-1,-1)) is a 180° flip that inverts the side
         # faces' texture V. Bake the compensation into the side UVs (swap v0/v1) so the model reads
         # right-side-up after the flip — fixes e.g. the shulker box's interlocking lid/base teeth.
         if any(op[0] == "s" and op[2] < 0 for op in ops):
-            for c in cubes:
+            for c in all_cubes:
                 for face in ("left", "right", "front", "back"):
                     uv = c["uv"][face]
                     uv[1], uv[3] = uv[3], uv[1]
         with open(os.path.join(outdir, f"{name}.ts"), "w") as fh:
-            fh.write(emit(name, cubes, size))
+            fh.write(emit(name, main_cubes, extra_groups, size))
         tinfo = f", transform {len(ops)} ops" if ops else ""
-        print(f"{name}: {len(cubes)} cubes (tex {size[0]}x{size[1]}){tinfo} -> generated/{name}.ts")
+        ginfo = f", {len(extra_groups)} rotated" if extra_groups else ""
+        print(f"{name}: {len(all_cubes)} cubes (tex {size[0]}x{size[1]}){tinfo}{ginfo} -> generated/{name}.ts")
     # transforms map (imported by the registry)
     tl = [
         "// src/renderers/model/tileEntities/generated/transforms.ts",
