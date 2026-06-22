@@ -105,6 +105,17 @@ for (const [color, hex] of Object.entries(DYE_COLORS)) {
   };
 }
 
+// Coloured shulker boxes: same geometry/transform as the default, but a dedicated texture per
+// colour (shulker_<color>.png) rather than a tint.
+for (const color of Object.keys(DYE_COLORS)) {
+  TILE_ENTITIES[`${color}_shulker_box`] = {
+    model: shulker_boxModel,
+    texture: `entity/shulker/shulker_${color}`,
+    transform: TRANSFORMS.shulker_box,
+    cutout: true,
+  };
+}
+
 /** Look up a tile-entity definition by block name (with or without a "minecraft:" namespace). */
 export function getTileEntity(name: string): TileEntityDef | undefined {
   const colon = name.indexOf(":");

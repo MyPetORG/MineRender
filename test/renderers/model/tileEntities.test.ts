@@ -30,4 +30,13 @@ describe("getTileEntity", () => {
     expect(getTileEntity("black_banner")?.tint).toBe(0x1d1d21);
     expect(getTileEntity("white_banner")?.tint).toBe(0xf9fffe);
   });
+
+  it("registers coloured shulker boxes with a per-colour texture", () => {
+    expect(getTileEntity("red_shulker_box")?.texture).toBe("entity/shulker/shulker_red");
+    expect(getTileEntity("light_blue_shulker_box")?.texture).toBe(
+      "entity/shulker/shulker_light_blue",
+    );
+    // The default (undyed) box keeps the plain texture.
+    expect(getTileEntity("shulker_box")?.texture).toBe("entity/shulker/shulker");
+  });
 });
