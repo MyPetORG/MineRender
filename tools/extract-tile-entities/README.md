@@ -41,3 +41,33 @@ correctly.
 The extractor emits **model geometry only**. Some block entities are positioned/scaled/flipped by
 their renderer (signs are scaled ~2/3 and raised, banners hang, beds/double-chests are placed per
 half). Those transforms live in the registry (`tileEntities/index.ts`), not here.
+
+## Two eras: `extract.py` (≤1.21.x) vs `extract_new_era.py` (26.x+)
+
+`extract.py` assumes the ≤1.21.x shape: geometry inline in the block-entity renderer, transform inline
+as `poseStack.translate/scale` in `render()`. **26.x reorganised the client**, so a separate tool —
+`extract_new_era.py` — handles it. The geometry is _still_ `CubeListBuilder.addBox` (NOT data-driven),
+so the box-UV unwrap and number parsing are shared; only the surrounding structure changed:
+
+- **Indirection** — geometry is registered by layer name in `LayerDefinitions.createRoots()`
+  (`result.put(ModelLayers.X, SomeModel.createXxx())`); block-entity statues reuse the live **mob**
+  model. The tool resolves a `ModelLayers` name → `(class, method)`.
+- **Nesting** — parts form a tree (`root→body→head/arms`); each part's `PartPose.offset` and uniform
+  `.scaled()` compose down the tree (baked into axis-aligned boxes — exact while there's no rotation).
+- **addBox forms** — also named (`addBox("name", x,y,z,w,h,d)`) and inline-UV
+  (`addBox("name", x,y,z,w,h,d,u,v)`), not just `texOffs(u,v).addBox(...)`.
+- **Transform** — moved to the renderer's `new Matrix4f().translation(...)` + the model's `setupAnim`
+  (`root.zRot = PI` == the entity flip); skull-type heads reuse the skull transform.
+
+```bash
+# 26.x ships the client jar DEOBFUSCATED (no client_mappings — there's nothing to remap), so decompile
+# the jar directly instead of via DecompilerMC:
+#   url from https://launchermeta.mojang.com/mc/game/version_manifest_v2.json -> <ver> -> downloads.client
+#   java -jar fernflower.jar <extracted classes> <out>   (note: fernflower emits 0.5F, handled by NUM=[fF])
+python3 tools/extract-tile-entities/extract_new_era.py /tmp/mc262/src
+```
+
+Covered: copper golem statue (8 variants), ender dragon head. **Not yet** (TODO): `PartPose` rotation
+on a _nested_ part (piglin ears) needs nested groups, not box baking; `.mirror()` UV mirroring; and
+following helper methods like `PiglinModel.addHead(mesh)`. End portal/gateway stay placeholders (a
+shader effect, not geometry).

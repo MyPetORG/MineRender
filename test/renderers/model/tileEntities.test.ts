@@ -71,9 +71,16 @@ describe("getTileEntity", () => {
     );
   });
 
-  it("still registers cube placeholders for portals + dragon head", () => {
+  it("uses real extracted geometry for the dragon head (named/inline-UV addBox + scaled)", () => {
+    const def = getTileEntity("dragon_head")!;
+    expect(def.texture).toBe("entity/enderdragon/dragon");
+    expect(def.model.groups![0]!.cubes.length).toBeGreaterThan(5); // head/lip/scales/nostrils/jaw
+    expect(getTileEntity("dragon_wall_head")?.texture).toBe("entity/enderdragon/dragon");
+  });
+
+  it("still registers cube placeholders for the end portal/gateway (a shader void, not geometry)", () => {
     expect(getTileEntity("end_portal")?.texture).toBe("block/black_concrete");
-    expect(getTileEntity("dragon_wall_head")).toBeDefined();
+    expect(getTileEntity("end_gateway")).toBeDefined();
   });
 
   it("registers copper chests (oxidation states + waxed) on the chest model", () => {

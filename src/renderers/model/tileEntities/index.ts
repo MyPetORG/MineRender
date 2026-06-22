@@ -9,6 +9,7 @@ import { bannerModel } from "./generated/banner";
 import { skullModel } from "./generated/skull";
 import { decorated_potModel } from "./generated/decorated_pot";
 import { copper_golem_statueModel } from "./generated/copper_golem_statue";
+import { dragon_headModel } from "./generated/dragon_head";
 import { TRANSFORMS } from "./generated/transforms";
 import { conduitModel } from "./conduit";
 import { cubeModel } from "./cube";
@@ -204,12 +205,21 @@ for (const [name, tex] of Object.entries(COPPER_GOLEM_TEXTURES)) {
   TILE_ENTITIES[name] = def;
   TILE_ENTITIES[`waxed_${name}`] = def;
 }
-// Placeholders (see ./cube): the end portal/gateway read as a dark void; the dragon head as dark
-// obsidian-like geometry (its bespoke model still isn't box-extractable).
+// Dragon head: real geometry from extract_new_era.py (DragonHeadModel.createHeadLayer, named/inline-UV
+// addBox + a baked .scaled(0.75) head). A skull-type block, so it reuses the skull transform.
+const dragonHead: TileEntityDef = {
+  model: dragon_headModel,
+  texture: "entity/enderdragon/dragon",
+  transform: TRANSFORMS.skull,
+  cutout: true,
+};
+TILE_ENTITIES.dragon_head = dragonHead;
+TILE_ENTITIES.dragon_wall_head = dragonHead;
+
+// Placeholders (see ./cube): the end portal/gateway read as a dark void (a shader effect, not
+// geometry).
 TILE_ENTITIES.end_portal = { model: cubeModel, texture: "block/black_concrete" };
 TILE_ENTITIES.end_gateway = { model: cubeModel, texture: "block/black_concrete" };
-TILE_ENTITIES.dragon_head = { model: cubeModel, texture: "block/obsidian" };
-TILE_ENTITIES.dragon_wall_head = { model: cubeModel, texture: "block/obsidian" };
 
 /** Look up a tile-entity definition by block name (with or without a "minecraft:" namespace). */
 export function getTileEntity(name: string): TileEntityDef | undefined {
