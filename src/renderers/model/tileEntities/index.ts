@@ -3,6 +3,7 @@
 // drawn from a bundled entity model. ModelRender dispatches matching blocks here.
 import type { EntityModelJson } from "../../../formats/entity";
 import { chestModel } from "./chest";
+import { conduitModel } from "./conduit";
 
 export interface TileEntityDef {
   /** Bundled entity-model geometry (box/UV format, 16 units = 1 block). */
@@ -18,6 +19,7 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
   chest: { model: chestModel, texture: "chest/normal" },
   trapped_chest: { model: chestModel, texture: "chest/trapped" },
   ender_chest: { model: chestModel, texture: "chest/ender" },
+  conduit: { model: conduitModel, texture: "conduit/base" },
 };
 
 /** Look up a tile-entity definition by block name (with or without a "minecraft:" namespace). */
