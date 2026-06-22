@@ -422,6 +422,8 @@ export class ModelRender extends Render {
           mat.side = THREE.FrontSide;
           // Per-cube dye tint (e.g. a banner's cloth, leaving the pole/crossbar neutral).
           if (def.tint !== undefined && cube === def.tintCube) mat.color.setHex(def.tint);
+          // Hide cubes the renderer doesn't draw for this variant (e.g. a wall banner's pole).
+          if (def.skipCubes?.includes(cube)) node.visible = false;
           mat.needsUpdate = true;
           cube += 1;
         }

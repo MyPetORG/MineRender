@@ -33,6 +33,8 @@ export interface TileEntityDef {
   tint?: number;
   /** Index of the cube to apply `tint` to. */
   tintCube?: number;
+  /** Cube indices the renderer hides for this variant (e.g. a wall banner's pole). */
+  skipCubes?: number[];
 }
 
 // Minecraft dye colors (DyeColor textureDiffuseColor), used to tint banners/beds/etc.
@@ -102,6 +104,26 @@ for (const [color, hex] of Object.entries(DYE_COLORS)) {
     transform: TRANSFORMS.banner,
     tint: hex,
     tintCube: 0,
+  };
+}
+
+// Wall banners: same cloth/crossbar as the standing banner (and the same per-colour tint), but the
+// pole is hidden (this.pole.visible = false) and the banner is mounted lower and pushed back against
+// the wall. Hand-authored from BannerRenderer's wall branch (facing rotation excluded):
+//   translate(0.5,-0.1667,0.5) · translate(0,-0.3125,-0.4375) · scale(0.6667,-0.6667,-0.6667)
+// (translations are in block units, ×16 to texels; the two combine to t(8,-7.67,1)).
+const BANNER_WALL_TRANSFORM: TransformOp[] = [
+  ["t", 8, -7.6667, 1],
+  ["s", 0.6666667, -0.6666667, -0.6666667],
+];
+for (const [color, hex] of Object.entries(DYE_COLORS)) {
+  TILE_ENTITIES[`${color}_wall_banner`] = {
+    model: bannerModel,
+    texture: "entity/banner/base",
+    transform: BANNER_WALL_TRANSFORM,
+    tint: hex,
+    tintCube: 0,
+    skipCubes: [1], // pole (cube 1) hidden on wall banners
   };
 }
 

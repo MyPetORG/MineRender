@@ -34,6 +34,14 @@ describe("getTileEntity", () => {
     expect(getTileEntity("red_banner")?.model.groups![0]!.cubes[0]!.origin[1]).toBe(-32);
   });
 
+  it("registers wall banners that reuse the cloth tint but hide the pole", () => {
+    const w = getTileEntity("red_wall_banner")!;
+    expect(w.tint).toBe(0xb02e26);
+    expect(w.tintCube).toBe(0);
+    expect(w.skipCubes).toContain(1); // pole (cube 1) hidden
+    expect(getTileEntity("black_wall_banner")).toBeDefined();
+  });
+
   it("registers coloured shulker boxes with a per-colour texture", () => {
     expect(getTileEntity("red_shulker_box")?.texture).toBe("entity/shulker/shulker_red");
     expect(getTileEntity("light_blue_shulker_box")?.texture).toBe(
