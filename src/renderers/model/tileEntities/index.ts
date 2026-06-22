@@ -199,6 +199,7 @@ for (const [name, tex] of Object.entries(COPPER_GOLEM_TEXTURES)) {
     model: copper_golem_statueModel,
     texture: `entity/copper_golem/${tex}`,
     transform: COPPER_GOLEM_STATUE_TRANSFORM,
+    cutout: true, // the mob model uses entityCutout
   };
   TILE_ENTITIES[name] = def;
   TILE_ENTITIES[`waxed_${name}`] = def;
