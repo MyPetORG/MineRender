@@ -24,7 +24,7 @@ import os
 import math
 
 SRC = None  # set from argv
-NUM = r"(-?\d+(?:\.\d+)?)f?"
+NUM = r"(-?\d+(?:\.\d+)?)[fF]?"
 
 # Each target: the model file + layer-builder method (geometry), the renderer file + render method
 # (seating transform), and the output module name. renderer=None skips transform extraction.
@@ -93,7 +93,7 @@ def resolve_scale(text, expr):
     expr = expr.lstrip("-").replace("this.", "")
     mult = 1.0
     for part in expr.split("*"):
-        part = part.strip().rstrip("f")
+        part = part.strip().rstrip("fF")
         if re.fullmatch(NUM, part + "f") or re.fullmatch(r"-?\d+(?:\.\d+)?", part):
             mult *= float(part)
         else:
@@ -206,7 +206,7 @@ def split_top_commas(s):
 def resolve_rot(expr):
     """Evaluate a PartPose rotation argument (radians): a literal (1.5707964f), (float)Math.PI, or a
     simple Math.PI arithmetic expression. Returns 0.0 for anything non-numeric (animated poses)."""
-    e = expr.replace("(float)", "").replace("Math.PI", repr(math.pi)).strip().rstrip("f")
+    e = expr.replace("(float)", "").replace("Math.PI", repr(math.pi)).strip().rstrip("fF")
     if not e or not re.fullmatch(r"[-0-9.+*/() ]+", e):
         return 0.0
     try:
@@ -271,7 +271,7 @@ def parse_part_offsets(path, methods):
             )
     return {k: tuple(v) for k, v in offsets.items()}
 
-NUM = r"(-?\d+(?:\.\d+)?)f?"
+NUM = r"(-?\d+(?:\.\d+)?)[fF]?"
 # addBox may be addBox(x,y,z,w,h,d) or addBox(x,y,z,w,h,d, CubeDeformation) etc; capture first 6.
 ADDBOX = re.compile(r"\.addBox\(\s*" + r",\s*".join([NUM] * 6))
 TEXOFFS = re.compile(r"\.texOffs\(\s*" + NUM + r",\s*" + NUM + r"\s*\)")
