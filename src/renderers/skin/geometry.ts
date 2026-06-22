@@ -98,7 +98,11 @@ export function buildCape(texture: THREE.Texture): THREE.Mesh {
  * legacy pre-1.8 layout). A 64x32 skin has no left arm/leg regions and only the hat overlay, so we
  * mirror the right limbs' UVs onto the left and skip the body/limb second layers.
  */
-export function buildSkinGeometry(slim: boolean, texHeight = 64): THREE.Group {
+export function buildSkinGeometry(
+  slim: boolean,
+  texHeight = 64,
+  skipHatOverlay = false,
+): THREE.Group {
   const legacy = texHeight === 32;
   const group = new THREE.Group();
   for (const part of SKIN_PARTS) {
@@ -115,8 +119,11 @@ export function buildSkinGeometry(slim: boolean, texHeight = 64): THREE.Group {
     group.add(buildPartMesh(part.name, [armW, h, d], part.position, baseFaces, texHeight));
     // Second/overlay layer (hat, jacket, sleeves, trousers): same position, slightly inflated,
     // transparent so the base shows through where the overlay texture is empty. Legacy skins only
-    // have the hat, so skip the others.
+    // have the hat; skipHatOverlay also drops the hat when a legacy skin's hat region is fully
+    // opaque — matching Minecraft's legacy loader, which transparentizes a completely-opaque outer
+    // head layer (otherwise it renders as a solid shell over the head, e.g. Notch).
     if (legacy && part.name !== "head") continue;
+    if (skipHatOverlay && part.name === "head") continue;
     group.add(
       buildPartMesh(
         `${part.name}Overlay`,

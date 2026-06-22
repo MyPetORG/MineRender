@@ -70,7 +70,13 @@ export class SkinRender extends Render {
     const { image, slim } = await this.loadSkinImage(skin);
     const texture = this.makeTexture(image);
     // image.height is 64 (modern) or 32 (legacy pre-1.8 layout); drives the UV height + left-limb mirroring.
-    const group = buildSkinGeometry(slim, image.height);
+    // Pre-1.8 skins predate usable overlay alpha (before 1.9 the outer layer rendered as fully opaque),
+    // so "no hat" was expressed by leaving the outer-head region opaque. Minecraft's own legacy loader
+    // (ImageBufferDownload.setAreaTransparent) transparentizes a completely-opaque outer head layer; we
+    // mirror that by dropping the hat overlay (e.g. Notch, whose hat region is solid black). Modern
+    // 64x64 skins use real alpha, so they're left untouched even with an intentionally-opaque hat.
+    const skipHat = image.height === 32 && this.hatRegionFullyOpaque(image);
+    const group = buildSkinGeometry(slim, image.height, skipHat);
     group.traverse((obj) => {
       if (obj instanceof THREE.Mesh) (obj.material as THREE.MeshBasicMaterial).map = texture;
     });
@@ -137,6 +143,27 @@ export class SkinRender extends Render {
     ctx.drawImage(bmp, 0, 0);
     const data = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
     return detectSlim((x, y) => data[(y * bmp.width + x) * 4 + 3] ?? 0, bmp.height);
+  }
+
+  /**
+   * True if the head's hat region has no transparency. The image is loaded flipY, so the hat
+   * (texture x32-64, y0-16) sits at the bottom (x32-64, y[h-16..h]). Minecraft's legacy skin loader
+   * transparentizes a completely-opaque outer head layer (ImageBufferDownload.setAreaTransparent),
+   * since pre-1.9 skins couldn't express "no hat" with alpha; callers use this to do the same.
+   */
+  private hatRegionFullyOpaque(image: ImageBitmap | HTMLImageElement): boolean {
+    if (typeof document === "undefined") return false;
+    const w = (image as ImageBitmap).width;
+    const h = (image as ImageBitmap).height;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return false;
+    ctx.drawImage(image as unknown as CanvasImageSource, 0, 0);
+    const data = ctx.getImageData(32, h - 16, 32, 16).data;
+    for (let i = 3; i < data.length; i += 4) if (data[i]! < 255) return false;
+    return true;
   }
 
   private makeTexture(image: ImageBitmap | HTMLImageElement): THREE.Texture {
