@@ -36,6 +36,9 @@ import {
 } from "./instanceCache";
 import { makeFrameSequencer } from "./animation";
 import type { WorkerRequest } from "../../workers/protocol";
+import { buildEntityModel } from "../entity/geometry";
+import type { ResolvedEntityModel } from "../../formats/entity";
+import { getTileEntity, type TileEntityDef } from "./tileEntities";
 
 export interface ModelInput {
   model: string;
@@ -284,6 +287,12 @@ export class ModelRender extends Render {
       // Zero-placement guard: skip empty groups to avoid count-0 InstancedMesh warnings.
       if (placements.length === 0) continue;
 
+      const tileEntity = getTileEntity(input.model);
+      if (input.type === "block" && tileEntity) {
+        await this.buildTileEntity(tileEntity, placements);
+        continue;
+      }
+
       // Resolve the blockstate to one or more parts (a multipart block like a glass pane
       // or fence is a union of parts whose `when` conditions match). Each part becomes a
       // baked geometry; a part whose model 404s is skipped rather than aborting the render.
@@ -361,6 +370,38 @@ export class ModelRender extends Render {
       input.rotation = [r[0] + d.rotation[0], r[1] + d.rotation[1], r[2] + d.rotation[2]];
     }
     if (d.scale) input.scale = [d.scale[0], d.scale[1], d.scale[2]];
+  }
+
+  /**
+   * Render a tile-entity block (e.g. a chest) from its bundled entity model. These blocks have no
+   * block-model geometry in vanilla, so we build the entity geometry directly and place one copy per
+   * placement. Geometry is rebuilt per placement (tile entities are rare); the texture is shared.
+   */
+  private async buildTileEntity(def: TileEntityDef, placements: Placement[]): Promise<void> {
+    const resolved: ResolvedEntityModel = { groups: def.model.groups ?? [] };
+    const image = await loadTextureImage(this.source, `entity/${def.texture}`, this.cache);
+    const texture = new THREE.Texture(image as unknown as HTMLImageElement);
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.needsUpdate = true;
+
+    for (const placement of placements) {
+      const obj = buildEntityModel(resolved, image.width, image.height, 1);
+      obj.traverse((node) => {
+        if (node instanceof THREE.Mesh) {
+          const mat = node.material as THREE.MeshBasicMaterial;
+          mat.map = texture;
+          mat.needsUpdate = true;
+        }
+      });
+      const wrapper = new THREE.Group();
+      wrapper.add(obj);
+      const [px, py, pz] = placement.position;
+      wrapper.position.set(px, py, pz);
+      if (def.rotateY) wrapper.rotation.y = (def.rotateY * Math.PI) / 180;
+      wrapper.userData.renderType = "model";
+      this.addToScene(wrapper);
+    }
   }
 
   /** Build one part's baked geometry (resolve model, rotate, uvlock). Null if it can't load. */
