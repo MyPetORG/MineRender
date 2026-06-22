@@ -33,6 +33,17 @@ describe("resolveModel", () => {
     expect(resolved.elements[0]!.faces.north!.texture).toBe("block/stone");
   });
 
+  it("resolves bare texture-key face refs (heavy_core writes `texture: \"all\"`, no #)", async () => {
+    const m: Record<string, ModelJson> = {
+      "block/heavy_core": {
+        textures: { all: "block/heavy_core" },
+        elements: [{ from: [4, 0, 4], to: [12, 8, 12], faces: { north: { texture: "all" } } }],
+      },
+    };
+    const resolved = await resolveModel("block/heavy_core", async (n) => m[n]!);
+    expect(resolved.elements[0]!.faces.north!.texture).toBe("block/heavy_core");
+  });
+
   it("merges item-display poses per context down the parent chain", async () => {
     const withDisplay: Record<string, ModelJson> = {
       "block/stone": {
