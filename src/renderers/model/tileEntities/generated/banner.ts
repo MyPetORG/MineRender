@@ -6,47 +6,10 @@ import type { EntityModelJson } from "../../../../formats/entity";
 // texture 64x64
 export const bannerModel: EntityModelJson = {
   groups: [
-    {
-      name: "banner",
-      pivot: [0, 0, 0],
-      cubes: [
-        {
-          origin: [-10, 0, -2],
-          size: [20, 40, 1],
-          uv: {
-            top: [21, 0, 41, 1],
-            bottom: [1, 0, 21, 1],
-            left: [21, 1, 22, 41],
-            front: [22, 1, 42, 41],
-            right: [0, 1, 1, 41],
-            back: [1, 1, 21, 41],
-          },
-        },
-        {
-          origin: [-1, -30, -1],
-          size: [2, 42, 2],
-          uv: {
-            top: [48, 0, 50, 2],
-            bottom: [46, 0, 48, 2],
-            left: [48, 2, 50, 44],
-            front: [50, 2, 52, 44],
-            right: [44, 2, 46, 44],
-            back: [46, 2, 48, 44],
-          },
-        },
-        {
-          origin: [-10, -32, -1],
-          size: [20, 2, 2],
-          uv: {
-            top: [22, 42, 42, 44],
-            bottom: [2, 42, 22, 44],
-            left: [22, 44, 24, 46],
-            front: [24, 44, 44, 46],
-            right: [0, 44, 2, 46],
-            back: [2, 44, 22, 46],
-          },
-        },
-      ],
-    },
+    { name: "banner", pivot: [0, 0, 0], cubes: [
+      { origin: [-10, 0, -2], size: [20, 40, 1], uv: { top: [21, 0, 41, 1], bottom: [1, 0, 21, 1], left: [21, 1, 22, 41], front: [22, 1, 42, 41], right: [0, 1, 1, 41], back: [1, 1, 21, 41] } },
+      { origin: [-1, -30, -1], size: [2, 42, 2], uv: { top: [48, 0, 50, 2], bottom: [46, 0, 48, 2], left: [48, 2, 50, 44], front: [50, 2, 52, 44], right: [44, 2, 46, 44], back: [46, 2, 48, 44] } },
+      { origin: [-10, -32, -1], size: [20, 2, 2], uv: { top: [22, 42, 42, 44], bottom: [2, 42, 22, 44], left: [22, 44, 24, 46], front: [24, 44, 44, 46], right: [0, 44, 2, 46], back: [2, 44, 22, 46] } },
+    ] },
   ],
 };

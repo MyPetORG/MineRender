@@ -4,6 +4,8 @@
 import type { EntityModelJson } from "../../../formats/entity";
 import { chestModel } from "./generated/chest";
 import { shulker_boxModel } from "./generated/shulker_box";
+import { signModel } from "./generated/sign";
+import { bannerModel } from "./generated/banner";
 import { TRANSFORMS } from "./generated/transforms";
 import { conduitModel } from "./conduit";
 
@@ -38,6 +40,8 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
     texture: "shulker/shulker",
     transform: TRANSFORMS.shulker_box,
   },
+  oak_sign: { model: signModel, texture: "signs/oak", transform: TRANSFORMS.sign },
+  white_banner: { model: bannerModel, texture: "banner/base", transform: TRANSFORMS.banner },
 };
 
 /** Look up a tile-entity definition by block name (with or without a "minecraft:" namespace). */

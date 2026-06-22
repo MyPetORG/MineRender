@@ -29,11 +29,9 @@ NUM = r"(-?\d+(?:\.\d+)?)f?"
 # (seating transform), and the output module name. renderer=None skips transform extraction.
 TARGETS = [
     ("renderer/blockentity/ChestRenderer.java", "createSingleBodyLayer", None, None, "chest"),
-    ("renderer/blockentity/BellRenderer.java", "createBodyLayer", "renderer/blockentity/BellRenderer.java", "render", "bell"),
-    ("renderer/blockentity/DecoratedPotRenderer.java", "createBaseLayer", "renderer/blockentity/DecoratedPotRenderer.java", "render", "decorated_pot"),
-    ("model/ShulkerModel.java", "createBodyLayer", "renderer/blockentity/ShulkerBoxRenderer.java", "render", "shulker_box"),
-    ("renderer/blockentity/SignRenderer.java", "createSignLayer", "renderer/blockentity/SignRenderer.java", "render", "sign"),
-    ("renderer/blockentity/BannerRenderer.java", "createBodyLayer", "renderer/blockentity/BannerRenderer.java", "render", "banner"),
+    ("model/ShulkerModel.java", "createBodyLayer", "renderer/blockentity/ShulkerBoxRenderer.java", ["render"], "shulker_box"),
+    ("renderer/blockentity/SignRenderer.java", "createSignLayer", "renderer/blockentity/SignRenderer.java", ["translateSign", "renderSign"], "sign"),
+    ("renderer/blockentity/BannerRenderer.java", "createBodyLayer", "renderer/blockentity/BannerRenderer.java", ["render"], "banner"),
 ]
 
 # A poseStack op inside render(): translate / scale / a constant Y rotation. Facing-dependent
@@ -45,39 +43,168 @@ PS_ROT_CONST = re.compile(r"poseStack\.mulPose\(\s*Axis\.YP\.rotationDegrees\(\s
 PS_ANY = re.compile(r"poseStack\.(translate|scale|mulPose)\(")
 
 
-def parse_transform(path, method):
-    """Parse the leading run of poseStack ops in render() into our transform op-list (16-unit
-    translates). Stops at the first control-flow keyword or the model's render call — i.e. the
-    common seating prefix before any facing/animation branching."""
-    text = open(path).read()
-    mi = re.search(r"\b" + re.escape(method) + r"\s*\(", text)
-    if not mi:
-        return []
-    i = text.index("{", mi.end())
-    depth, j = 0, i
-    while j < len(text):
-        c = text[j]
+def method_body(text, method):
+    # Find the DEFINITION (params `)` followed by `{`), not a call site (followed by `;`/`,`/`)`).
+    for mi in re.finditer(r"\b" + re.escape(method) + r"\s*\(", text):
+        k = text.index("(", mi.start())
+        d, e = 0, k
+        while e < len(text):
+            if text[e] == "(":
+                d += 1
+            elif text[e] == ")":
+                d -= 1
+                if d == 0:
+                    break
+            e += 1
+        if not text[e + 1 : e + 40].lstrip().startswith("{"):
+            continue  # a call, not a definition
+        i = text.index("{", e)
+        depth, j = 0, i
+        while j < len(text):
+            if text[j] == "{":
+                depth += 1
+            elif text[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        return text[i : j + 1]
+    return None
+
+
+# A branch is a "wall"/non-default variant we skip: a negated condition or one naming Wall.
+WALL_COND = re.compile(r"!\s*\(.*(Standing|instanceof)|Wall", re.S)
+# Scalar helper like `float getSignModelRenderScale() { return 1.0f; }`
+RETURN_NUM = re.compile(r"return\s+" + NUM + r"\s*;")
+
+
+def resolve_scale(text, expr):
+    """Resolve a scale operand like `f`, `-f`, `0.75f * this.getSignModelRenderScale()` to a number,
+    pulling constant returns from same-class getters."""
+    expr = expr.strip()
+    neg = expr.startswith("-")
+    expr = expr.lstrip("-").replace("this.", "")
+    mult = 1.0
+    for part in expr.split("*"):
+        part = part.strip().rstrip("f")
+        if re.fullmatch(NUM, part + "f") or re.fullmatch(r"-?\d+(?:\.\d+)?", part):
+            mult *= float(part)
+        else:
+            gm = re.search(r"\b" + re.escape(part.rstrip("()")) + r"\s*\([^)]*\)\s*\{[^}]*?return\s+" + NUM, text)
+            mult *= float(gm.group(1)) if gm else 1.0
+    return -mult if neg else mult
+
+
+# poseStack ops with their raw operand text (so scale operands can be resolved).
+OP = re.compile(r"poseStack\.(translate|scale|mulPose)\(\s*([^;]*?)\)\s*;", re.S)
+IF = re.compile(r"\b(if|else)\b")
+
+
+def ops_from_body(text, body):
+    """Walk a method body, emitting transform ops while skipping wall/negated `if` branches (and the
+    `else` of a taken positive `if`). Facing-dependent mulPose is dropped."""
+    ops = []
+    skip = []  # stack of (close_depth, is_skip)
+    depth = 0
+    last_if_skipped = None
+    i = 0
+    while i < len(body):
+        # entering an if/else with a brace
+        m = re.match(r"\s*(if|else)\b\s*", body[i:])
+        if m:
+            kw = m.group(1)
+            j = i + m.end()
+            cond = ""
+            if kw == "if":
+                # capture (cond)
+                k = body.index("(", j)
+                d, e = 0, k
+                while e < len(body):
+                    if body[e] == "(":
+                        d += 1
+                    elif body[e] == ")":
+                        d -= 1
+                        if d == 0:
+                            break
+                    e += 1
+                cond = body[k : e + 1]
+                j = body.index("{", e)
+            else:
+                j = body.index("{", j)
+            is_skip = (bool(WALL_COND.search(cond)) if kw == "if" else (last_if_skipped is False))
+            if kw == "if":
+                last_if_skipped = is_skip
+            depth += 1
+            skip.append((depth, is_skip))
+            i = j + 1
+            continue
+        c = body[i]
         if c == "{":
             depth += 1
         elif c == "}":
+            if skip and skip[-1][0] == depth:
+                skip.pop()
             depth -= 1
-            if depth == 0:
-                break
-        j += 1
-    body = text[i : j + 1]
+        elif body.startswith("poseStack.", i):
+            km = re.match(r"poseStack\.(translate|scale|mulPose)\(", body[i:])
+            if km:
+                kind = km.group(1)
+                k = i + km.end() - 1  # at the '('
+                d, e = 0, k
+                while e < len(body):
+                    if body[e] == "(":
+                        d += 1
+                    elif body[e] == ")":
+                        d -= 1
+                        if d == 0:
+                            break
+                    e += 1
+                args = body[k + 1 : e]
+                if not any(s for _, s in skip):
+                    parts = split_top_commas(args)
+                    if kind == "translate":
+                        a = [resolve_scale(text, x) for x in parts]
+                        ops.append(["t", f(a[0] * 16), f(a[1] * 16), f(a[2] * 16)])
+                    elif kind == "scale":
+                        a = [resolve_scale(text, x) for x in parts]
+                        ops.append(["s", f(a[0]), f(a[1]), f(a[2])])
+                    else:  # mulPose: keep only a constant Axis.YP rotation, drop facing
+                        rm = re.search(r"Axis\.YP\.rotationDegrees\(\s*" + NUM + r"\s*\)", args)
+                        if rm:
+                            ops.append(["ry", f(rm.group(1))])
+                i = e + 1
+                continue
+        i += 1
+    return ops
+
+
+def split_top_commas(s):
+    """Split on commas that are not nested inside parens."""
+    parts, depth, cur = [], 0, ""
+    for c in s:
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+        if c == "," and depth == 0:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += c
+    if cur.strip():
+        parts.append(cur)
+    return parts
+
+
+def parse_transform(path, methods):
+    """Parse the given transform method(s) (in order) of a renderer into our op-list, following the
+    listed helper methods and skipping wall/negated branches."""
+    text = open(path).read()
     ops = []
-    for m in PS_ANY.finditer(body):
-        seg = body[m.start():]
-        t = PS_TRANSLATE.match(seg)
-        s = PS_SCALE.match(seg)
-        r = PS_ROT_CONST.match(seg)
-        if t:
-            ops.append(["t", f(float(t.group(1)) * 16), f(float(t.group(2)) * 16), f(float(t.group(3)) * 16)])
-        elif s:
-            ops.append(["s", f(s.group(1)), f(s.group(2)), f(s.group(3))])
-        elif r:
-            ops.append(["ry", f(r.group(1))])
-        # else: facing-dependent mulPose — skip it
+    for method in methods:
+        body = method_body(text, method)
+        if body:
+            ops.extend(ops_from_body(text, body))
     return ops
 
 NUM = r"(-?\d+(?:\.\d+)?)f?"
