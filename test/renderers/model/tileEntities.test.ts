@@ -60,6 +60,16 @@ describe("getTileEntity", () => {
     expect(rotated.length).toBeGreaterThan(0);
   });
 
+  it("registers cube placeholders (copper golem, portals, dragon head) with representative textures", () => {
+    expect(getTileEntity("copper_golem_statue")?.texture).toBe("block/copper_block");
+    expect(getTileEntity("oxidized_copper_golem_statue")?.texture).toBe("block/oxidized_copper");
+    expect(getTileEntity("waxed_weathered_copper_golem_statue")?.texture).toBe(
+      "block/weathered_copper",
+    );
+    expect(getTileEntity("end_portal")?.texture).toBe("block/black_concrete");
+    expect(getTileEntity("dragon_wall_head")).toBeDefined();
+  });
+
   it("registers copper chests (oxidation states + waxed) on the chest model", () => {
     expect(getTileEntity("copper_chest")?.texture).toBe("entity/chest/copper");
     expect(getTileEntity("oxidized_copper_chest")?.texture).toBe("entity/chest/copper_oxidized");

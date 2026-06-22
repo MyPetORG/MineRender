@@ -10,6 +10,7 @@ import { skullModel } from "./generated/skull";
 import { decorated_potModel } from "./generated/decorated_pot";
 import { TRANSFORMS } from "./generated/transforms";
 import { conduitModel } from "./conduit";
+import { cubeModel } from "./cube";
 
 /** One renderer-transform op (translate / scale / Y-rotation), composed in source order. */
 export type TransformOp =
@@ -178,6 +179,25 @@ for (const color of Object.keys(DYE_COLORS)) {
     cutout: true,
   };
 }
+
+// Placeholders (see ./cube): block entities with no usable geometry yet, shown as a representative
+// full-block cube so they render *something* colour-appropriate instead of nothing.
+const COPPER_GOLEM_TEXTURES: Record<string, string> = {
+  copper_golem_statue: "copper_block",
+  exposed_copper_golem_statue: "exposed_copper",
+  weathered_copper_golem_statue: "weathered_copper",
+  oxidized_copper_golem_statue: "oxidized_copper",
+};
+for (const [name, tex] of Object.entries(COPPER_GOLEM_TEXTURES)) {
+  const def: TileEntityDef = { model: cubeModel, texture: `block/${tex}` };
+  TILE_ENTITIES[name] = def;
+  TILE_ENTITIES[`waxed_${name}`] = def;
+}
+// The end portal/gateway read as a dark void; the dragon head as dark obsidian-like geometry.
+TILE_ENTITIES.end_portal = { model: cubeModel, texture: "block/black_concrete" };
+TILE_ENTITIES.end_gateway = { model: cubeModel, texture: "block/black_concrete" };
+TILE_ENTITIES.dragon_head = { model: cubeModel, texture: "block/obsidian" };
+TILE_ENTITIES.dragon_wall_head = { model: cubeModel, texture: "block/obsidian" };
 
 /** Look up a tile-entity definition by block name (with or without a "minecraft:" namespace). */
 export function getTileEntity(name: string): TileEntityDef | undefined {
