@@ -42,6 +42,21 @@ describe("getTileEntity", () => {
     expect(getTileEntity("black_wall_banner")).toBeDefined();
   });
 
+  it("registers mob skulls/heads (floor and wall) on the shared head box", () => {
+    expect(getTileEntity("skeleton_skull")?.texture).toBe("entity/skeleton/skeleton");
+    expect(getTileEntity("skeleton_wall_skull")?.texture).toBe("entity/skeleton/skeleton");
+    expect(getTileEntity("wither_skeleton_skull")?.texture).toBe("entity/skeleton/wither_skeleton");
+    expect(getTileEntity("zombie_wall_head")?.texture).toBe("entity/zombie/zombie");
+    expect(getTileEntity("creeper_head")?.model.groups![0]!.cubes).toHaveLength(1);
+  });
+
+  it("registers copper chests (oxidation states + waxed) on the chest model", () => {
+    expect(getTileEntity("copper_chest")?.texture).toBe("entity/chest/copper");
+    expect(getTileEntity("oxidized_copper_chest")?.texture).toBe("entity/chest/copper_oxidized");
+    // Waxed reuses the unwaxed texture.
+    expect(getTileEntity("waxed_exposed_copper_chest")?.texture).toBe("entity/chest/copper_exposed");
+  });
+
   it("registers coloured shulker boxes with a per-colour texture", () => {
     expect(getTileEntity("red_shulker_box")?.texture).toBe("entity/shulker/shulker_red");
     expect(getTileEntity("light_blue_shulker_box")?.texture).toBe(

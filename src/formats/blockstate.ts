@@ -140,17 +140,39 @@ function matchesWhen(when: WhenCondition | undefined, props: Map<string, string>
  * for panes/fences/walls) come baked into the structure NBT, so no neighbour lookup is
  * needed here.
  */
+/** Collect every property name referenced by a `when` condition (recursing through OR/AND). */
+function collectWhenKeys(when: WhenCondition | undefined, keys: Set<string>): void {
+  if (!when) return;
+  if ("OR" in when && Array.isArray((when as { OR: WhenCondition[] }).OR)) {
+    (when as { OR: WhenCondition[] }).OR.forEach((c) => collectWhenKeys(c, keys));
+  } else if ("AND" in when && Array.isArray((when as { AND: WhenCondition[] }).AND)) {
+    (when as { AND: WhenCondition[] }).AND.forEach((c) => collectWhenKeys(c, keys));
+  } else {
+    Object.keys(when as Record<string, unknown>).forEach((k) => keys.add(k));
+  }
+}
+
 export function resolveMultipart(bs: BlockStateJson, variant: string): ResolvedVariant[] {
   if (!bs.multipart) return [];
   const props = parseProps(variant);
+  // Stateless preview: assume every (boolean) connection property is "true" so a block renders in
+  // its fully-present/connected form — mushroom skin on all six faces, a connected fence/wall/pane —
+  // rather than a single face or a lone post. `false`-gated parts (e.g. mushroom pores) then drop
+  // out, so mutually-exclusive true/false pairs don't both draw. Non-boolean props (redstone "side")
+  // simply won't equal "true" and fall through to the first-part fallback below.
+  if (variant === "") {
+    const keys = new Set<string>();
+    for (const part of bs.multipart) collectWhenKeys(part.when, keys);
+    for (const k of keys) props.set(k, "true");
+  }
   const out: ResolvedVariant[] = [];
   for (const part of bs.multipart) {
     if (!matchesWhen(part.when, props)) continue;
     const r = toResolved(part.apply);
     if (r) out.push(r);
   }
-  // Stateless request that matched no part (e.g. a wall, whose post is gated on up=true): fall back
-  // to the first part so the block shows its base shape instead of nothing.
+  // Still nothing matched (e.g. parts gated on non-boolean values): fall back to the first part so
+  // the block shows its base shape instead of nothing.
   if (out.length === 0 && variant === "") {
     const first = bs.multipart[0] && toResolved(bs.multipart[0].apply);
     if (first) out.push(first);

@@ -51,13 +51,17 @@ export interface ResolvedModel {
 }
 export type ModelLoader = (name: string) => Promise<ModelJson>;
 
-/** Follow a `#ref` through the texture map until it lands on a concrete name. */
+/**
+ * Follow a texture reference through the map until it lands on a concrete name. A ref is the usual
+ * `#name`, or — as some 26.2 models write their faces (e.g. heavy_core: `"texture": "all"`) — a bare
+ * name that is itself a key in the texture map. A bare value that is not a key is already concrete.
+ */
 function deref(value: string, textures: Record<string, string>): string {
   let cur = value;
   const seen = new Set<string>();
-  while (cur.startsWith("#") && !seen.has(cur)) {
+  while (!seen.has(cur)) {
     seen.add(cur);
-    const next = textures[cur.slice(1)];
+    const next = textures[cur.startsWith("#") ? cur.slice(1) : cur];
     if (next === undefined) break;
     cur = next;
   }
