@@ -205,8 +205,10 @@ def split_top_commas(s):
 
 def resolve_rot(expr):
     """Evaluate a PartPose rotation argument (radians): a literal (1.5707964f), (float)Math.PI, or a
-    simple Math.PI arithmetic expression. Returns 0.0 for anything non-numeric (animated poses)."""
-    e = expr.replace("(float)", "").replace("Math.PI", repr(math.pi)).strip().rstrip("fF")
+    simple Math.PI arithmetic expression like `-(float)Math.PI / 6F`. Returns 0.0 for anything
+    non-numeric (animated poses)."""
+    e = expr.replace("(float)", "").replace("Math.PI", repr(math.pi))
+    e = re.sub(r"([0-9.])[fF]\b", r"\1", e).strip()  # drop float suffixes anywhere, not just trailing
     if not e or not re.fullmatch(r"[-0-9.+*/() ]+", e):
         return 0.0
     try:
@@ -388,9 +390,10 @@ def extract(path, method, skip_parts=(), part_offsets=None):
 
 def emit_cube(c):
     uv = c["uv"]
+    mir = ", mirror: true" if c.get("mirror") else ""
     return (
-        "      { origin: %s, size: %s, uv: { top: %s, bottom: %s, left: %s, front: %s, right: %s, back: %s } },"
-        % (c["origin"], c["size"], uv["top"], uv["bottom"], uv["left"], uv["front"], uv["right"], uv["back"])
+        "      { origin: %s, size: %s%s, uv: { top: %s, bottom: %s, left: %s, front: %s, right: %s, back: %s } },"
+        % (c["origin"], c["size"], mir, uv["top"], uv["bottom"], uv["left"], uv["front"], uv["right"], uv["back"])
     )
 
 

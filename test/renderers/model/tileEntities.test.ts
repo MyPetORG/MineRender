@@ -48,9 +48,15 @@ describe("getTileEntity", () => {
     expect(getTileEntity("wither_skeleton_skull")?.texture).toBe("entity/skeleton/wither_skeleton");
     expect(getTileEntity("zombie_wall_head")?.texture).toBe("entity/zombie/zombie");
     expect(getTileEntity("creeper_head")?.model.groups![0]!.cubes).toHaveLength(1);
-    // Piglin reuses the head box (ears omitted).
-    expect(getTileEntity("piglin_head")?.texture).toBe("entity/piglin/piglin");
-    expect(getTileEntity("piglin_wall_head")).toBeDefined();
+  });
+
+  it("uses real geometry for the piglin head, with the ears as rotated groups", () => {
+    const def = getTileEntity("piglin_head")!;
+    expect(def.texture).toBe("entity/piglin/piglin");
+    const groups = def.model.groups ?? [];
+    const ears = groups.filter((g) => g.rotation?.some((r) => r !== 0));
+    expect(ears).toHaveLength(2); // left_ear + right_ear, PartPose zRot ±π/6
+    expect(getTileEntity("piglin_wall_head")?.texture).toBe("entity/piglin/piglin");
   });
 
   it("registers the decorated pot with rotated side groups (rotation support)", () => {
