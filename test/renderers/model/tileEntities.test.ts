@@ -48,6 +48,26 @@ describe("getTileEntity", () => {
     expect(getTileEntity("wither_skeleton_skull")?.texture).toBe("entity/skeleton/wither_skeleton");
     expect(getTileEntity("zombie_wall_head")?.texture).toBe("entity/zombie/zombie");
     expect(getTileEntity("creeper_head")?.model.groups![0]!.cubes).toHaveLength(1);
+    // Piglin reuses the head box (ears omitted).
+    expect(getTileEntity("piglin_head")?.texture).toBe("entity/piglin/piglin");
+    expect(getTileEntity("piglin_wall_head")).toBeDefined();
+  });
+
+  it("registers the decorated pot with rotated side groups (rotation support)", () => {
+    const def = getTileEntity("decorated_pot")!;
+    expect(def.doubleSide).toBe(true);
+    const rotated = (def.model.groups ?? []).filter((g) => g.rotation?.some((r) => r !== 0));
+    expect(rotated.length).toBeGreaterThan(0);
+  });
+
+  it("registers cube placeholders (copper golem, portals, dragon head) with representative textures", () => {
+    expect(getTileEntity("copper_golem_statue")?.texture).toBe("block/copper_block");
+    expect(getTileEntity("oxidized_copper_golem_statue")?.texture).toBe("block/oxidized_copper");
+    expect(getTileEntity("waxed_weathered_copper_golem_statue")?.texture).toBe(
+      "block/weathered_copper",
+    );
+    expect(getTileEntity("end_portal")?.texture).toBe("block/black_concrete");
+    expect(getTileEntity("dragon_wall_head")).toBeDefined();
   });
 
   it("registers copper chests (oxidation states + waxed) on the chest model", () => {

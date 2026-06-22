@@ -419,7 +419,9 @@ export class ModelRender extends Render {
           // Low threshold: discard only ~fully-transparent texels (shaping e.g. the shulker dome's
           // bevelled corners / conduit cage), keep semi-transparent ones and render them opaque.
           mat.alphaTest = def.cutout ? 0.1 : 0;
-          mat.side = THREE.FrontSide;
+          // Flat (zero-depth) parts like the decorated pot's walls need both faces or they vanish
+          // / leave black gaps when seen from behind.
+          mat.side = def.doubleSide ? THREE.DoubleSide : THREE.FrontSide;
           // Per-cube dye tint (e.g. a banner's cloth, leaving the pole/crossbar neutral).
           if (def.tint !== undefined && cube === def.tintCube) mat.color.setHex(def.tint);
           // Hide cubes the renderer doesn't draw for this variant (e.g. a wall banner's pole).
