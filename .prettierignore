@@ -27,3 +27,6 @@ CLAUDE.md
 
 # Planning / task-brief docs (not source code)
 .superpowers/
+
+# Generated code (emitted by tools/extract-tile-entities; re-run the extractor, don't hand-edit)
+src/renderers/model/tileEntities/generated/
