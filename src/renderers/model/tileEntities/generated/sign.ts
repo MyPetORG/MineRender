@@ -7,8 +7,8 @@ import type { EntityModelJson } from "../../../../formats/entity";
 export const signModel: EntityModelJson = {
   groups: [
     { name: "sign", pivot: [0, 0, 0], cubes: [
-      { origin: [-12, -14, -1], size: [24, 12, 2], uv: { top: [26, 0, 50, 2], bottom: [2, 0, 26, 2], left: [26, 2, 28, 14], front: [28, 2, 52, 14], right: [0, 2, 2, 14], back: [2, 2, 26, 14] } },
-      { origin: [-1, -2, -1], size: [2, 14, 2], uv: { top: [4, 14, 6, 16], bottom: [2, 14, 4, 16], left: [4, 16, 6, 30], front: [6, 16, 8, 30], right: [0, 16, 2, 30], back: [2, 16, 4, 30] } },
+      { origin: [-12, -14, -1], size: [24, 12, 2], uv: { top: [26, 0, 50, 2], bottom: [2, 0, 26, 2], left: [26, 14, 28, 2], front: [28, 14, 52, 2], right: [0, 14, 2, 2], back: [2, 14, 26, 2] } },
+      { origin: [-1, -2, -1], size: [2, 14, 2], uv: { top: [4, 14, 6, 16], bottom: [2, 14, 4, 16], left: [4, 30, 6, 16], front: [6, 30, 8, 16], right: [0, 30, 2, 16], back: [2, 30, 4, 16] } },
     ] },
   ],
 };
