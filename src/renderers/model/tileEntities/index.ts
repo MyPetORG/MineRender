@@ -10,6 +10,7 @@ import { skullModel } from "./generated/skull";
 import { decorated_potModel } from "./generated/decorated_pot";
 import { copper_golem_statueModel } from "./generated/copper_golem_statue";
 import { dragon_headModel } from "./generated/dragon_head";
+import { piglin_headModel } from "./generated/piglin_head";
 import { TRANSFORMS } from "./generated/transforms";
 import { conduitModel } from "./conduit";
 import { cubeModel } from "./cube";
@@ -148,8 +149,6 @@ const SKULL_TEXTURES: Record<string, string> = {
   zombie_head: "entity/zombie/zombie",
   creeper_head: "entity/creeper/creeper",
   player_head: "entity/player/wide/steve",
-  // Piglin's head sits on the standard head box; its ears (a separate posed part) are omitted.
-  piglin_head: "entity/piglin/piglin",
 };
 for (const [name, texture] of Object.entries(SKULL_TEXTURES)) {
   const def: TileEntityDef = { model: skullModel, texture, transform: TRANSFORMS.skull };
@@ -215,6 +214,16 @@ const dragonHead: TileEntityDef = {
 };
 TILE_ENTITIES.dragon_head = dragonHead;
 TILE_ENTITIES.dragon_wall_head = dragonHead;
+
+// Piglin head: full geometry from extract_new_era.py — head + the two ears, each a rotated group
+// (PartPose zRot ±π/6, now handled). A skull-type block, so it reuses the skull transform.
+const piglinHead: TileEntityDef = {
+  model: piglin_headModel,
+  texture: "entity/piglin/piglin",
+  transform: TRANSFORMS.skull,
+};
+TILE_ENTITIES.piglin_head = piglinHead;
+TILE_ENTITIES.piglin_wall_head = piglinHead;
 
 // Placeholders (see ./cube): the end portal/gateway read as a dark void (a shader effect, not
 // geometry).

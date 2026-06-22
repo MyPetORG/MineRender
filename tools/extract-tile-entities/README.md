@@ -52,10 +52,14 @@ so the box-UV unwrap and number parsing are shared; only the surrounding structu
 - **Indirection** — geometry is registered by layer name in `LayerDefinitions.createRoots()`
   (`result.put(ModelLayers.X, SomeModel.createXxx())`); block-entity statues reuse the live **mob**
   model. The tool resolves a `ModelLayers` name → `(class, method)`.
-- **Nesting** — parts form a tree (`root→body→head/arms`); each part's `PartPose.offset` and uniform
-  `.scaled()` compose down the tree (baked into axis-aligned boxes — exact while there's no rotation).
-- **addBox forms** — also named (`addBox("name", x,y,z,w,h,d)`) and inline-UV
-  (`addBox("name", x,y,z,w,h,d,u,v)`), not just `texOffs(u,v).addBox(...)`.
+- **Nesting** — parts form a tree (`root→body→head/ears`); each part's `PartPose.offset` and uniform
+  `.scaled()` compose down the tree and bake into axis-aligned boxes. A part with a `PartPose`
+  **rotation** instead becomes its own group (pivot + rotation) — valid while its ancestors aren't
+  themselves rotated (else the transforms can't fold into one group; the tool warns).
+- **Helpers** — a create method may just delegate to a static mesh-filler (`PiglinModel.addHead(mesh)`);
+  the tool follows it to wherever it's defined (often a parent class).
+- **addBox forms** — named (`addBox("name", x,y,z,w,h,d)`), inline-UV (`addBox("name", …,u,v)`), and the
+  unnamed `texOffs(u,v).addBox(...)`; `.mirror(true/false)` toggles per-box UV mirror.
 - **Transform** — moved to the renderer's `new Matrix4f().translation(...)` + the model's `setupAnim`
   (`root.zRot = PI` == the entity flip); skull-type heads reuse the skull transform.
 
@@ -67,7 +71,7 @@ so the box-UV unwrap and number parsing are shared; only the surrounding structu
 python3 tools/extract-tile-entities/extract_new_era.py /tmp/mc262/src
 ```
 
-Covered: copper golem statue (8 variants), ender dragon head. **Not yet** (TODO): `PartPose` rotation
-on a _nested_ part (piglin ears) needs nested groups, not box baking; `.mirror()` UV mirroring; and
-following helper methods like `PiglinModel.addHead(mesh)`. End portal/gateway stay placeholders (a
-shader effect, not geometry).
+Covered: copper golem statue (8 variants), ender dragon head, piglin head (rotated ears). **Not yet**
+(TODO): a rotated part under a _rotated_ parent (would need genuinely nested groups in the entity
+model, not a single pivot+rotation — no current block entity hits this; the tool warns if one does).
+End portal/gateway stay placeholders (a shader effect, not geometry).
