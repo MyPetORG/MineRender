@@ -148,8 +148,9 @@ describe("resolveMultipart", () => {
     expect(resolveMultipart(bs, "north=false,south=false")).toHaveLength(0);
   });
 
-  it("falls back to the first part for a stateless request matching nothing (walls)", () => {
-    // A wall's post is gated on up=true, so an empty state matches no part; render the post anyway.
+  it("shows a stateless multipart in its connected form (assumes boolean props true)", () => {
+    // A wall's post is gated on up=true; stateless preview assumes up=true so the post renders.
+    // north=low is non-boolean, so it stays unmatched (no spurious side).
     const wallBs: BlockStateJson = {
       multipart: [
         { when: { up: "true" }, apply: { model: "minecraft:block/andesite_wall_post" } },
@@ -161,5 +162,22 @@ describe("resolveMultipart", () => {
     expect(parts[0]!.model).toBe("block/andesite_wall_post");
     // a non-empty state that matches nothing still yields nothing
     expect(resolveMultipart(wallBs, "up=false,north=none")).toHaveLength(0);
+  });
+
+  it("renders only true-gated parts for a mushroom-style true/false multipart when stateless", () => {
+    // Each face has a skin (true) and pores (false) part — mutually exclusive. The connected
+    // preview shows skin on every face, never both.
+    const mushroomBs: BlockStateJson = {
+      multipart: [
+        { when: { north: "true" }, apply: { model: "minecraft:block/skin" } },
+        { when: { up: "true" }, apply: { model: "minecraft:block/skin", x: 270 } },
+        { when: { north: "false" }, apply: { model: "minecraft:block/inside" } },
+        { when: { up: "false" }, apply: { model: "minecraft:block/inside", x: 270 } },
+      ],
+    };
+    expect(resolveMultipart(mushroomBs, "").map((p) => p.model)).toEqual([
+      "block/skin",
+      "block/skin",
+    ]);
   });
 });
