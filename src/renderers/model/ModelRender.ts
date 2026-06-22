@@ -34,6 +34,7 @@ import {
   placementMatrix,
   type Placement,
 } from "./instanceCache";
+import { makeFrameSequencer } from "./animation";
 import type { WorkerRequest } from "../../workers/protocol";
 
 export interface ModelInput {
@@ -485,24 +486,20 @@ export class ModelRender extends Render {
       texture.offset.y = (frameCount - 1 - index) / frameCount;
       texture.needsUpdate = true;
     };
-    showFrame(seq[0]!.index);
 
-    let pos = 0;
-    let elapsed = 0;
+    const sequencer = makeFrameSequencer(seq);
+    showFrame(sequencer.index());
+
     let last = -1;
     this.addFrameUpdater((now) => {
       if (last < 0) {
         last = now;
         return;
       }
-      elapsed += now - last;
+      // Clamped inside the sequencer so a paused (off-screen) loop doesn't fast-forward on resume.
+      const index = sequencer.advance(now - last);
       last = now;
-      const frameMs = seq[pos]!.time * 50; // 1 Minecraft tick = 50ms
-      if (elapsed >= frameMs) {
-        elapsed -= frameMs;
-        pos = (pos + 1) % seq.length;
-        showFrame(seq[pos]!.index);
-      }
+      if (index !== null) showFrame(index);
     });
   }
 
