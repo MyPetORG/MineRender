@@ -6,6 +6,7 @@ import { chestModel } from "./generated/chest";
 import { shulker_boxModel } from "./generated/shulker_box";
 import { signModel } from "./generated/sign";
 import { bannerModel } from "./generated/banner";
+import { skullModel } from "./generated/skull";
 import { TRANSFORMS } from "./generated/transforms";
 import { conduitModel } from "./conduit";
 
@@ -125,6 +126,22 @@ for (const [color, hex] of Object.entries(DYE_COLORS)) {
     tintCube: 0,
     skipCubes: [1], // pole (cube 1) hidden on wall banners
   };
+}
+
+// Mob skulls/heads: one 8x8x8 head box, the mob's entity texture sampled at the head UV. Wall
+// variants share the same head (only the in-world mount position differs, which a single-block
+// preview doesn't show). Dragon/piglin use bespoke models and are not covered here.
+const SKULL_TEXTURES: Record<string, string> = {
+  skeleton_skull: "entity/skeleton/skeleton",
+  wither_skeleton_skull: "entity/skeleton/wither_skeleton",
+  zombie_head: "entity/zombie/zombie",
+  creeper_head: "entity/creeper/creeper",
+  player_head: "entity/player/wide/steve",
+};
+for (const [name, texture] of Object.entries(SKULL_TEXTURES)) {
+  const def: TileEntityDef = { model: skullModel, texture, transform: TRANSFORMS.skull };
+  TILE_ENTITIES[name] = def;
+  TILE_ENTITIES[name.replace("_skull", "_wall_skull").replace("_head", "_wall_head")] = def;
 }
 
 // Coloured shulker boxes: same geometry/transform as the default, but a dedicated texture per

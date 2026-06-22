@@ -33,6 +33,9 @@ TARGETS = [
     ("model/ShulkerModel.java", "createBodyLayer", "renderer/blockentity/ShulkerBoxRenderer.java", ["render"], "shulker_box", {"head"}),
     ("renderer/blockentity/SignRenderer.java", "createSignLayer", "renderer/blockentity/SignRenderer.java", ["translateSign", "renderSign"], "sign", set()),
     ("renderer/blockentity/BannerRenderer.java", "createBodyLayer", "renderer/blockentity/BannerRenderer.java", ["render"], "banner", set()),
+    # Mob skulls/heads: an 8x8x8 head box (texOffs 0,0). renderSkull's floor branch
+    # (direction == null) is kept; the wall branch is skipped like other facing branches.
+    ("model/SkullModel.java", "createHeadModel", "renderer/blockentity/SkullBlockRenderer.java", ["renderSkull"], "skull", set()),
 ]
 
 # A poseStack op inside render(): translate / scale / a constant Y rotation. Facing-dependent
