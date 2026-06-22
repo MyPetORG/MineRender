@@ -29,6 +29,21 @@ export interface TileEntityDef {
   transform?: TransformOp[];
 }
 
+// Sign wood types: one geometry + transform, per-wood texture (entity/signs/<wood>.png).
+const SIGN_WOODS = [
+  "oak",
+  "spruce",
+  "birch",
+  "jungle",
+  "acacia",
+  "dark_oak",
+  "mangrove",
+  "cherry",
+  "bamboo",
+  "crimson",
+  "warped",
+];
+
 const TILE_ENTITIES: Record<string, TileEntityDef> = {
   // Chests share one geometry; only the texture differs.
   chest: { model: chestModel, texture: "chest/normal" },
@@ -40,9 +55,16 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
     texture: "shulker/shulker",
     transform: TRANSFORMS.shulker_box,
   },
-  oak_sign: { model: signModel, texture: "signs/oak", transform: TRANSFORMS.sign },
   white_banner: { model: bannerModel, texture: "banner/base", transform: TRANSFORMS.banner },
 };
+
+for (const wood of SIGN_WOODS) {
+  TILE_ENTITIES[`${wood}_sign`] = {
+    model: signModel,
+    texture: `signs/${wood}`,
+    transform: TRANSFORMS.sign,
+  };
+}
 
 /** Look up a tile-entity definition by block name (with or without a "minecraft:" namespace). */
 export function getTileEntity(name: string): TileEntityDef | undefined {
