@@ -211,19 +211,23 @@ function faceUvs(u: number, v: number, w: number, h: number, d: number): EntityC
 
 type Pose = { off: [number, number, number]; rot: [number, number, number]; scale: number };
 type Part = { off: [number, number, number]; scale: number };
-type Val =
-  | number
-  | string
-  | { ref: "local"; n: number }
-  | { ref: "part"; part: Part }
-  | { ref: "pose"; pose: Pose }
-  | { ref: "obj" };
 type RawCube = {
   o: [number, number, number];
   s: [number, number, number];
   tex: [number, number];
   mirror?: boolean;
 };
+// A CubeListBuilder carries its own accumulated boxes + current texOffs/mirror state, so a builder
+// stored in a local and reused (e.g. the decorated pot's one side builder placed at 4 rotations)
+// re-emits its boxes for each addOrReplaceChild.
+type Builder = { cubes: RawCube[]; tex: [number, number]; mirror: boolean };
+type Val =
+  | number
+  | string
+  | { ref: "part"; part: Part }
+  | { ref: "pose"; pose: Pose }
+  | { ref: "builder"; builder: Builder }
+  | { ref: "obj" };
 
 const isNum = (v: Val): v is number => typeof v === "number";
 
@@ -264,10 +268,7 @@ export function entityGroupsFromClass(
     seen.add(methodName);
     const cdv = new DataView(code.buffer, code.byteOffset, code.byteLength);
     const stack: Val[] = [];
-    const locals = new Map<number, Part>();
-    let tex: [number, number] = [0, 0];
-    let mirror = false; // CubeListBuilder.mirror() state; resets per create(), toggles per .mirror(b)
-    let pending: RawCube[] = [];
+    const locals = new Map<number, Val>();
 
     let c = 0;
     while (c < code.length) {
@@ -288,14 +289,13 @@ export function entityGroupsFromClass(
       else if (op === 0x13)
         pushV = cls.ldc(cdv.getUint16(c + 1)) ?? { ref: "obj" }; // ldc_w
       else if (op >= 0x2a && op <= 0x2d)
-        pushV = { ref: "local", n: op - 0x2a }; // aload_0..3
+        pushV = locals.get(op - 0x2a) ?? { ref: "obj" }; // aload_0..3
       else if (op === 0x19)
-        pushV = { ref: "local", n: code[c + 1]! }; // aload
+        pushV = locals.get(code[c + 1]!) ?? { ref: "obj" }; // aload
       else if (op === 0x3a || (op >= 0x4b && op <= 0x4e)) {
-        // astore / astore_0..3 — record a part stored into a local
+        // astore / astore_0..3 — keep the stored value (a part or a reusable builder) by local index
         const n = op === 0x3a ? code[c + 1]! : op - 0x4b;
-        const v = stack.pop();
-        if (v && typeof v === "object" && v.ref === "part") locals.set(n, v.part);
+        locals.set(n, stack.pop() ?? { ref: "obj" });
         c += OP_LEN[op] ?? 1;
         continue;
       } else if (op === 0x59) {
@@ -324,20 +324,29 @@ export function entityGroupsFromClass(
         const args = stack.splice(stack.length - k, k);
         const recv = op === 0xb8 ? undefined : args.shift();
         const nums = args.filter(isNum);
+        const recvBuilder =
+          recv && typeof recv === "object" && recv.ref === "builder" ? recv.builder : undefined;
         if (name === "create") {
-          mirror = false; // a fresh CubeListBuilder starts un-mirrored
-          pushV = { ref: "obj" };
+          pushV = { ref: "builder", builder: { cubes: [], tex: [0, 0], mirror: false } };
         } else if (name === "texOffs") {
-          tex = [nums[0]!, nums[1]!];
+          if (recvBuilder) recvBuilder.tex = [nums[0]!, nums[1]!];
           pushV = recv ?? { ref: "obj" };
         } else if (name === "mirror") {
           // mirror() == mirror(true); mirror(Z) takes a boolean (int 0/1) — reflects boxes' U
-          mirror = nums.length === 0 ? true : nums[0] === 1;
+          if (recvBuilder) recvBuilder.mirror = nums.length === 0 ? true : nums[0] === 1;
           pushV = recv ?? { ref: "obj" };
         } else if (name === "addBox") {
-          const [x, y, z, w, h, d] = nums;
-          const boxTex: [number, number] = nums.length >= 8 ? [nums[6]!, nums[7]!] : tex;
-          pending.push({ o: [x!, y!, z!], s: [w!, h!, d!], tex: boxTex, mirror });
+          if (recvBuilder) {
+            const [x, y, z, w, h, d] = nums;
+            const boxTex: [number, number] =
+              nums.length >= 8 ? [nums[6]!, nums[7]!] : recvBuilder.tex;
+            recvBuilder.cubes.push({
+              o: [x!, y!, z!],
+              s: [w!, h!, d!],
+              tex: boxTex,
+              mirror: recvBuilder.mirror,
+            });
+          }
           pushV = recv ?? { ref: "obj" };
         } else if (name === "offset" || name === "offsetAndRotation" || name === "rotation") {
           const off: [number, number, number] =
@@ -353,11 +362,13 @@ export function entityGroupsFromClass(
         } else if (name === "addOrReplaceChild") {
           const childName = typeof args[0] === "string" ? args[0] : undefined;
           const parent: Part =
-            recv && typeof recv === "object" && recv.ref === "local"
-              ? (locals.get(recv.n) ?? { off: [0, 0, 0], scale: 1 })
-              : recv && typeof recv === "object" && recv.ref === "part"
-                ? recv.part
-                : { off: [0, 0, 0], scale: 1 };
+            recv && typeof recv === "object" && recv.ref === "part"
+              ? recv.part
+              : { off: [0, 0, 0], scale: 1 };
+          const builder = args.find(
+            (a): a is { ref: "builder"; builder: Builder } =>
+              typeof a === "object" && a.ref === "builder",
+          );
           const pose = (
             args.find((a) => typeof a === "object" && a.ref === "pose") as
               | { pose: Pose }
@@ -369,10 +380,12 @@ export function entityGroupsFromClass(
             number,
           ];
           const scale = parent.scale * pose.scale;
-          // skipParts (e.g. the shulker box drops the mob model's "head") — keep the part as a
-          // nesting parent for any children, but don't emit its own boxes.
-          if (!(childName && skip.has(childName))) emit(pending, { off, scale }, pose.rot);
-          pending = [];
+          // skipParts (e.g. the shulker box drops the mob model's "head") — keep the part as a nesting
+          // parent for children, but don't emit its own boxes. The builder's cubes are NOT consumed,
+          // so a builder reused at several poses (the decorated pot's 4 sides) re-emits each time.
+          if (builder && !(childName && skip.has(childName))) {
+            emit(builder.builder.cubes, { off, scale }, pose.rot);
+          }
           pushV = { ref: "part", part: { off, scale } };
         } else {
           pushV = { ref: "obj" };

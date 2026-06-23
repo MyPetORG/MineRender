@@ -86,6 +86,20 @@ describe("jarModel — geometry from .class bytecode", () => {
       .map((c) => c.origin);
     expect(skipped).toEqual([[1, 2, 3]]); // head dropped
   });
+
+  // createSidesLayer builds one builder (addBox 1,2,3..) and places it twice — "a" at ZERO, "b"
+  // rotated — like the decorated pot's single side builder placed at 4 rotations. Both must emit.
+  const RB_CLASS_B64 =
+    "yv66vgAAAEUAOwoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWBwAIAQAOTWVzaERlZmluaXRpb24KAAcAAwoABwALDAAMAA0BAAdnZXRSb290AQAGKClMUEQ7CgAPABAHABEMABIAEwEAAUIBAAZjcmVhdGUBAAUoKUxCOwoADwAVDAAWABcBAAd0ZXhPZmZzAQAHKElJKUxCOwRAQAAABECAAAAEQKAAAARAwAAACgAPAB0MAB4AHwEABmFkZEJveAEACyhGRkZGRkYpTEI7CAAhAQABYQkAIwAkBwAlDAAmACcBAAFQAQAEWkVSTwEAA0xQOwoAKQAqBwArDAAsAC0BAAJQRAEAEWFkZE9yUmVwbGFjZUNoaWxkAQAeKExqYXZhL2xhbmcvU3RyaW5nO0xCO0xQOylMUEQ7CAAvAQABYgoAIwAxDAAyADMBAAhyb3RhdGlvbgEACChGRkYpTFA7BwA1AQACUkIBAARDb2RlAQAPTGluZU51bWJlclRhYmxlAQAQY3JlYXRlU2lkZXNMYXllcgEAClNvdXJjZUZpbGUBAAdSQi5qYXZhACEANAACAAAAAAACAAEABQAGAAEANgAAAB0AAQABAAAABSq3AAGxAAAAAQA3AAAABgABAAAACwAJADgABgABADYAAABpAAcAAwAAAD27AAdZtwAJSyq2AApMuAAOAwO2ABQMDRIYEhkSGhIbtgAcTSsSICyyACK2AChXKxIuLAsLDLgAMLYAKFexAAAAAQA3AAAAGgAGAAAADQAIAA4ADQAPACMAEAAuABEAPAASAAEAOQAAAAIAOg==";
+
+  it("re-emits a builder reused at multiple placements (decorated-pot side pattern)", () => {
+    const cls = parseJavaClass(fromB64(RB_CLASS_B64));
+    const groups = entityGroupsFromClass(cls, "createSidesLayer").groups;
+    // "a" @ ZERO collapses into the main group; "b" @ rotation becomes its own rotated group — both
+    // carry the one builder's box, proving the builder wasn't consumed by the first placement.
+    expect(groups.flatMap((g) => g.cubes)).toHaveLength(2);
+    expect(groups.some((g) => g.rotation?.some((r) => r !== 0))).toBe(true);
+  });
 });
 
 // Synthetic fixture: createTransform = new Mat().translation(0.5,0,0.5).rotate(null).scale(-1,-1,1);
