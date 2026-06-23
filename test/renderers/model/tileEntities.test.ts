@@ -7,8 +7,9 @@ describe("getTileEntity", () => {
     expect(getTileEntity("minecraft:chest")?.texture).toBe("entity/chest/normal");
   });
 
-  it("uses the block/ texture path for signs (moved out of entity/ in 26.2)", () => {
-    expect(getTileEntity("oak_sign")?.texture).toBe("block/oak_sign");
+  it("does not treat signs as tile entities (they are real blocks with block models in 26.2)", () => {
+    expect(getTileEntity("oak_sign")).toBeUndefined();
+    expect(getTileEntity("warped_sign")).toBeUndefined();
   });
 
   it("returns undefined for non-tile-entities", () => {

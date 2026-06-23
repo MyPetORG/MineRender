@@ -5,7 +5,6 @@ import type { EntityModelJson } from "../../../formats/entity";
 import type { TileEntitySource } from "../../../assets/jarTileEntity";
 import { chestModel } from "./generated/chest";
 import { shulker_boxModel } from "./generated/shulker_box";
-import { signModel } from "./generated/sign";
 import { bannerModel } from "./generated/banner";
 import { skullModel } from "./generated/skull";
 import { decorated_potModel } from "./generated/decorated_pot";
@@ -72,22 +71,6 @@ const DYE_COLORS: Record<string, number> = {
   black: 0x1d1d21,
 };
 
-// Sign wood types: one geometry + transform, per-wood texture (block/<wood>_sign.png as of 26.2;
-// signs moved out of entity/signs/).
-const SIGN_WOODS = [
-  "oak",
-  "spruce",
-  "birch",
-  "jungle",
-  "acacia",
-  "dark_oak",
-  "mangrove",
-  "cherry",
-  "bamboo",
-  "crimson",
-  "warped",
-];
-
 // Runtime-extraction sources for the entities whose geometry the bytecode walker reproduces exactly
 // (verified byte-for-byte against the bundled models). Geometry + transform are pulled from Mojang's
 // jar at render time; the bundled model stays only as an offline fallback.
@@ -120,14 +103,6 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
     cutout: true,
   },
 };
-
-for (const wood of SIGN_WOODS) {
-  TILE_ENTITIES[`${wood}_sign`] = {
-    model: signModel,
-    texture: `block/${wood}_sign`,
-    transform: TRANSFORMS.sign,
-  };
-}
 
 // Banners: one geometry + the white base texture; the cloth (cube 0) is dyed per colour. The pole
 // and crossbar (cubes 1-2) stay neutral.
