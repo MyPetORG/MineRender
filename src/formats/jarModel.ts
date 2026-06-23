@@ -429,20 +429,19 @@ export function entityGroupsFromClass(
 }
 
 export type TransformOp = ["t", number, number, number] | ["s", number, number, number];
+type Vec3 = [number, number, number];
 
 /**
- * Walk a renderer method that builds a placement `Matrix4f` (e.g. SkullBlockRenderer's
- * createGroundTransformation `new Matrix4f().translation(0.5,0,0.5).rotate(facing).scale(-1,-1,1)`)
- * and recover its translate/scale ops in MineRender form — translations scaled to 16-unit block
- * space. Facing `rotate(...)` calls (the per-placement orientation) are skipped, matching the offline
- * extractor. Transforms are Mojang's placement design, so they're recovered at runtime, never stored.
+ * Resolve a class's static `Vector3f` constant fields (set in `<clinit>` as `new Vector3f(x,y,z)`),
+ * e.g. BannerRenderer's MODEL_TRANSLATION / MODEL_SCALE. Maps field name → [x, y, z].
  */
-export function transformOpsFromMethod(cls: JavaClass, method: string): TransformOp[] {
-  const code = cls.methodCode(method);
-  if (!code) throw new Error(`method ${method} not found`);
+function staticVectors(cls: JavaClass): Map<string, Vec3> {
+  const out = new Map<string, Vec3>();
+  const code = cls.methodCode("<clinit>");
+  if (!code) return out;
   const cdv = new DataView(code.buffer, code.byteOffset, code.byteLength);
   const stack: (number | null)[] = [];
-  const ops: TransformOp[] = [];
+  let lastVec: Vec3 | null = null;
   let c = 0;
   while (c < code.length) {
     const op = code[c]!;
@@ -453,23 +452,86 @@ export function transformOpsFromMethod(cls: JavaClass, method: string): Transfor
     else if (op >= 0x02 && op <= 0x08) pushV = op - 0x03;
     else if (op === 0x10) pushV = cdv.getInt8(c + 1);
     else if (op === 0x11) pushV = cdv.getInt16(c + 1);
-    else if (op === 0x12) {
-      const v = cls.ldc(code[c + 1]!);
-      pushV = typeof v === "number" ? v : null;
-    } else if (op === 0x13) {
-      const v = cls.ldc(cdv.getUint16(c + 1));
-      pushV = typeof v === "number" ? v : null;
-    } else if (op >= 0xb6 && op <= 0xb9) {
+    else if (op === 0x12) pushV = numOrNull(cls.ldc(code[c + 1]!));
+    else if (op === 0x13) pushV = numOrNull(cls.ldc(cdv.getUint16(c + 1)));
+    else if (op === 0xb7) {
+      // invokespecial — a Vector3f(x,y,z) constructor captures the last three floats as a vector
+      const { name, desc } = cls.member(cdv.getUint16(c + 1));
+      const args = stack.splice(stack.length - (argCount(desc) + 1));
+      const nums = args.filter((x): x is number => typeof x === "number");
+      if (name === "<init>" && nums.length >= 3) lastVec = [nums[0]!, nums[1]!, nums[2]!];
+      c += OP_LEN[op] ?? 1;
+      continue;
+    } else if (op === 0xb3) {
+      // putstatic — assign the just-built vector to its field
+      const fieldName = cls.member(cdv.getUint16(c + 1)).name;
+      if (lastVec) out.set(fieldName, lastVec);
+      lastVec = null;
+      stack.pop();
+      c += OP_LEN[op] ?? 1;
+      continue;
+    }
+    stack.push(pushV);
+    c += OP_LEN[op] ?? 1;
+  }
+  return out;
+}
+
+const numOrNull = (v: number | string | undefined): number | null =>
+  typeof v === "number" ? v : null;
+
+/**
+ * Walk a renderer method that builds a placement transform and recover its translate/scale ops in
+ * MineRender form — translations scaled to 16-unit block space, facing `rotate(...)` skipped. Handles
+ * both a `Matrix4f` chain (`new Matrix4f().translation(0.5,0,0.5)...scale(-1,-1,1)`, e.g. the skull)
+ * and a `new Transformation(translationVec, rot, scaleVec, rot)` built from static Vector3f fields
+ * (e.g. the banner). Transforms are Mojang's placement design, recovered at runtime, never stored.
+ */
+export function transformOpsFromMethod(cls: JavaClass, method: string): TransformOp[] {
+  const code = cls.methodCode(method);
+  if (!code) throw new Error(`method ${method} not found`);
+  const vectors = staticVectors(cls);
+  const cdv = new DataView(code.buffer, code.byteOffset, code.byteLength);
+  const stack: (number | Vec3 | null)[] = [];
+  const ops: TransformOp[] = [];
+  const isNumber = (x: number | Vec3 | null): x is number => typeof x === "number";
+  const isVec = (x: number | Vec3 | null): x is Vec3 => Array.isArray(x);
+  let c = 0;
+  while (c < code.length) {
+    const op = code[c]!;
+    if ((op >= 0x74 && op <= 0x77) || (op >= 0x85 && op <= 0x93)) {
+      c += 1; // ineg/lneg/fneg/dneg + numeric conversions: net-zero, leave the (untracked) value
+      continue;
+    }
+    let pushV: number | Vec3 | null = null;
+    if (op === 0x0b) pushV = 0;
+    else if (op === 0x0c) pushV = 1;
+    else if (op === 0x0d) pushV = 2;
+    else if (op >= 0x02 && op <= 0x08) pushV = op - 0x03;
+    else if (op === 0x10) pushV = cdv.getInt8(c + 1);
+    else if (op === 0x11) pushV = cdv.getInt16(c + 1);
+    else if (op === 0x12) pushV = numOrNull(cls.ldc(code[c + 1]!));
+    else if (op === 0x13) pushV = numOrNull(cls.ldc(cdv.getUint16(c + 1)));
+    else if (op === 0xb2)
+      pushV = vectors.get(cls.member(cdv.getUint16(c + 1)).name) ?? null; // getstatic
+    else if (op >= 0xb6 && op <= 0xb9) {
       const { name, desc } = cls.member(cdv.getUint16(c + 1));
       const k = argCount(desc) + (op === 0xb8 ? 0 : 1);
       const args = stack.splice(stack.length - k, k);
-      const nums = args.filter((x): x is number => typeof x === "number");
+      if (op !== 0xb8) args.shift(); // drop the receiver (the Matrix4f / new Transformation)
+      const nums = args.filter(isNumber);
+      const vecs = args.filter(isVec);
       if ((name === "translation" || name === "translate") && nums.length >= 3) {
         ops.push(["t", f(nums[0]! * 16), f(nums[1]! * 16), f(nums[2]! * 16)]);
       } else if (name === "scale" && nums.length >= 3) {
         ops.push(["s", f(nums[0]!), f(nums[1]!), f(nums[2]!)]);
+      } else if (name === "<init>" && vecs.length >= 2) {
+        // new Transformation(translationVec, rotation, scaleVec, rotation)
+        const [t, s] = vecs;
+        ops.push(["t", f(t![0] * 16), f(t![1] * 16), f(t![2] * 16)]);
+        ops.push(["s", f(s![0]), f(s![1]), f(s![2])]);
       } // rotate(...) and everything else: skip
-      stack.push(null); // the returned Matrix4f is not a number
+      stack.push(null); // the returned value isn't a number/vector we track
       c += OP_LEN[op] ?? 1;
       continue;
     }

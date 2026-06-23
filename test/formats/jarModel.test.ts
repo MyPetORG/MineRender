@@ -143,4 +143,17 @@ describe("jarModel — transforms from renderer bytecode", () => {
     const cls = parseJavaClass(fromB64(TX_CLASS_B64));
     expect(rootSetupOps(cls, "setupAnim")).toEqual([["s", -1, -1, 1]]);
   });
+
+  // modelTransformation builds new Xf(T, null, S, null) from static Vector3f fields T=(0.5,0,0.5),
+  // S=(0.6666667,-,-) — the banner's Transformation-constructor + static-field pattern.
+  const TF_CLASS_B64 =
+    "yv66vgAAAEUAJAoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWBwAIAQACWGYJAAoACwcADAwADQAOAQACVEYBAAFUAQAFTFZlYzsJAAoAEAwAEQAOAQABUwoABwATDAAFABQBADEoTFZlYztMamF2YS9sYW5nL09iamVjdDtMVmVjO0xqYXZhL2xhbmcvT2JqZWN0OylWBwAWAQADVmVjBD8AAAAKABUAGQwABQAaAQAGKEZGRilWBD8qqqsEvyqqqwEABENvZGUBAA9MaW5lTnVtYmVyVGFibGUBABNtb2RlbFRyYW5zZm9ybWF0aW9uAQAHKEYpTFhmOwEACDxjbGluaXQ+AQAKU291cmNlRmlsZQEAB1RGLmphdmEAIQAKAAIAAAACABgADQAOAAAAGAARAA4AAAADAAEABQAGAAEAHQAAAB0AAQABAAAABSq3AAGxAAAAAQAeAAAABgABAAAABQAIAB8AIAABAB0AAAAoAAYAAQAAABC7AAdZsgAJAbIADwG3ABKwAAAAAQAeAAAABgABAAAACQAIACEABgABAB0AAAA8AAUAAAAAACC7ABVZEhcLEhe3ABizAAm7ABVZEhsSHBIctwAYswAPsQAAAAEAHgAAAAoAAgAAAAYADwAHAAEAIgAAAAIAIw==";
+
+  it("recovers translate+scale from a Transformation built with static Vector3f fields (banner)", () => {
+    const cls = parseJavaClass(fromB64(TF_CLASS_B64));
+    expect(transformOpsFromMethod(cls, "modelTransformation")).toEqual([
+      ["t", 8, 0, 8], // T=(0.5,0,0.5) -> 16-unit space
+      ["s", 0.66667, -0.66667, -0.66667], // S, rotation skipped
+    ]);
+  });
 });
