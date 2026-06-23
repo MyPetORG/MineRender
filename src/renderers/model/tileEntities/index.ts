@@ -199,8 +199,19 @@ const COPPER_GOLEM_TEXTURES: Record<string, string> = {
   weathered_copper_golem_statue: "copper_golem_weathered",
   oxidized_copper_golem_statue: "copper_golem_oxidized",
 };
+// Runtime source: geometry from the mob model + transform from the statue renderer's Matrix4f and the
+// statue model's setupAnim flip. Verified to reproduce the bundled geometry + transform exactly.
+const COPPER_GOLEM_SOURCE: TileEntitySource = {
+  geom: { cls: "model/animal/golem/CopperGolemModel", method: "createBodyLayer" },
+  transform: {
+    cls: "renderer/blockentity/CopperGolemStatueBlockRenderer",
+    method: "createModelTransformation",
+  },
+  setupAnim: { cls: "model/object/statue/CopperGolemStatueModel" },
+};
 for (const [name, tex] of Object.entries(COPPER_GOLEM_TEXTURES)) {
   const def: TileEntityDef = {
+    source: COPPER_GOLEM_SOURCE,
     model: copper_golem_statueModel,
     texture: `entity/copper_golem/${tex}`,
     transform: COPPER_GOLEM_STATUE_TRANSFORM,
@@ -212,6 +223,10 @@ for (const [name, tex] of Object.entries(COPPER_GOLEM_TEXTURES)) {
 // Dragon head: real geometry from extract_new_era.py (DragonHeadModel.createHeadLayer, named/inline-UV
 // addBox + a baked .scaled(0.75) head). A skull-type block, so it reuses the skull transform.
 const dragonHead: TileEntityDef = {
+  source: {
+    geom: { cls: "model/object/skull/DragonHeadModel", method: "createHeadLayer" },
+    transform: SKULL_SOURCE.transform, // a skull-type block: same ground transform as skulls
+  },
   model: dragon_headModel,
   texture: "entity/enderdragon/dragon",
   transform: TRANSFORMS.skull,
