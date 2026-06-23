@@ -81,7 +81,7 @@ describe("getTileEntity", () => {
   it("sources copper golem statues from the mob model + statue setupAnim flip", () => {
     const def = getTileEntity("copper_golem_statue")!;
     expect(def.texture).toBe("entity/copper_golem/copper_golem");
-    expect(def.source?.geom).toMatchObject({ method: "createBodyLayer" });
+    expect(def.source?.geom).toMatchObject({ layer: "createBodyLayer" });
     expect(def.source?.setupAnim).toBeDefined();
     expect(getTileEntity("waxed_oxidized_copper_golem_statue")?.texture).toBe(
       "entity/copper_golem/copper_golem_oxidized",
@@ -91,7 +91,7 @@ describe("getTileEntity", () => {
   it("sources the dragon head from DragonHeadModel", () => {
     const def = getTileEntity("dragon_head")!;
     expect(def.texture).toBe("entity/enderdragon/dragon");
-    expect(def.source?.geom).toMatchObject({ method: "createHeadLayer" });
+    expect(def.source?.geom).toMatchObject({ renderer: "SkullBlockRenderer", layer: "createHeadLayer" });
     expect(getTileEntity("dragon_wall_head")?.texture).toBe("entity/enderdragon/dragon");
   });
 
@@ -119,6 +119,9 @@ describe("getTileEntity", () => {
       "entity/shulker/shulker_light_blue",
     );
     expect(getTileEntity("shulker_box")?.texture).toBe("entity/shulker/shulker");
-    expect(getTileEntity("shulker_box")?.source?.skipParts).toContain("head");
+    expect(getTileEntity("shulker_box")?.source?.geom).toMatchObject({
+      renderer: "ShulkerBoxRenderer",
+      layer: "createBoxLayer",
+    });
   });
 });

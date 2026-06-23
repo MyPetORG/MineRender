@@ -67,12 +67,12 @@ const SKULL_SOURCE: TileEntitySource = {
     method: "createGroundTransformation",
   },
 };
-// Shulker box: geometry from the mob model's createBodyLayer (base+lid built by its createShellMesh
-// helper), dropping the mob "head"; transform from the box renderer. Matches the bundled geometry.
+// Shulker box: the box-specific layer (base + lid, no mob head) — derived from the box renderer, which
+// the derivation resolves to ShulkerModel.createBoxLayer (cleaner than the mob createBodyLayer + a
+// manual head-skip). Transform from the box renderer.
 const SHULKER_SOURCE: TileEntitySource = {
-  geom: { cls: "model/monster/shulker/ShulkerModel", method: "createBodyLayer" },
+  geom: { renderer: "ShulkerBoxRenderer", layer: "createBoxLayer" },
   transform: { cls: "renderer/blockentity/ShulkerBoxRenderer", method: "createModelTransform" },
-  skipParts: ["head"],
 };
 
 const TILE_ENTITIES: Record<string, TileEntityDef> = {
@@ -188,7 +188,7 @@ const COPPER_GOLEM_TEXTURES: Record<string, string> = {
 // Runtime source: geometry from the mob model + transform from the statue renderer's Matrix4f and the
 // statue model's setupAnim flip. Verified to reproduce the bundled geometry + transform exactly.
 const COPPER_GOLEM_SOURCE: TileEntitySource = {
-  geom: { cls: "model/animal/golem/CopperGolemModel", method: "createBodyLayer" },
+  geom: { renderer: "CopperGolemStatueBlockRenderer", layer: "createBodyLayer" },
   transform: {
     cls: "renderer/blockentity/CopperGolemStatueBlockRenderer",
     method: "createModelTransformation",
@@ -208,7 +208,9 @@ for (const [name, tex] of Object.entries(COPPER_GOLEM_TEXTURES)) {
 // addBox + a baked .scaled(0.75) head). A skull-type block, so it reuses the skull transform.
 const dragonHead: TileEntityDef = {
   source: {
-    geom: { cls: "model/object/skull/DragonHeadModel", method: "createHeadLayer" },
+    // The dragon head is the one skull-type the SkullBlockRenderer bakes via a direct ModelLayer, so
+    // the derivation finds it (the other skull models come from a type-map it can't follow).
+    geom: { renderer: "SkullBlockRenderer", layer: "createHeadLayer" },
     transform: SKULL_SOURCE.transform, // a skull-type block: same ground transform as skulls
   },
   texture: "entity/enderdragon/dragon",
