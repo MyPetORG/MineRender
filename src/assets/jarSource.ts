@@ -67,24 +67,34 @@ export class JarSource {
 
   private async range(start: number, end: number): Promise<Uint8Array> {
     if (this.fullJar) return this.fullJar.subarray(start, end + 1); // CDN already sent the whole file
-    const res = await fetchRetry(this.jarUrl, { headers: { Range: `bytes=${start}-${end}` } });
-    if (!res.ok && res.status !== 206)
-      throw new Error(`jar range ${start}-${end}: HTTP ${res.status}`);
-    const buf = new Uint8Array(await res.arrayBuffer());
-    // Some CDN edges intermittently IGNORE the Range header and return 200 + the entire 39 MB jar
-    // (a 200 is always the whole resource). Keep that body once and serve every later slice from it
-    // locally, rather than re-downloading tens of MB per range (which then fails mid-transfer). A
-    // real 206 returns exactly the requested slice.
-    if (res.status === 200) {
-      this.fullJar = buf;
-      return buf.subarray(start, end + 1);
+    // Retry the WHOLE request — fetch + body download — since a multi-MB body can drop mid-transfer
+    // (which fetch()-only retry wouldn't catch), especially on a 200 that ignores the Range header.
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const res = await fetch(this.jarUrl, { headers: { Range: `bytes=${start}-${end}` } });
+        if (!res.ok && res.status !== 206)
+          throw new Error(`jar range ${start}-${end}: HTTP ${res.status}`);
+        const buf = new Uint8Array(await res.arrayBuffer());
+        // Some CDN edges intermittently IGNORE the Range header and return 200 + the entire 39 MB jar
+        // (a 200 is always the whole resource). Keep that body once and serve every later slice from
+        // it locally, instead of re-downloading tens of MB per range. A real 206 is exactly the slice.
+        if (res.status === 200) {
+          this.fullJar = buf;
+          return buf.subarray(start, end + 1);
+        }
+        return buf;
+      } catch (err) {
+        // A 200 forces a 39 MB body download that can drop; give it several tries before giving up.
+        if (attempt >= 8) throw err;
+        await new Promise((r) => setTimeout(r, 400 * attempt));
+      }
     }
-    return buf;
   }
 
   private loadDirectory(): Promise<Map<string, ZipEntry>> {
     // Memoise so concurrent classBytes calls don't each re-fetch the (multi-MB) central directory.
-    this.directory ??= (async () => {
+    if (this.directory) return this.directory;
+    const load = (async () => {
       // Explicit tail range (no suffix range / no Content-Range; both are blocked in browsers).
       const tailLen = Math.min(65536, this.fileSize);
       const tailStart = this.fileSize - tailLen;
@@ -97,7 +107,12 @@ export class JarSource {
           : await this.range(cd.offset, cd.offset + cd.size - 1);
       return parseCentralDirectory(cdBytes);
     })();
-    return this.directory;
+    this.directory = load;
+    // Don't memoise a failure — a transient directory-load drop must not permanently kill the source.
+    load.catch(() => {
+      if (this.directory === load) this.directory = null;
+    });
+    return load;
   }
 
   /** The inflated bytes of a class (e.g. "net/minecraft/client/.../ChestModel.class"). */
