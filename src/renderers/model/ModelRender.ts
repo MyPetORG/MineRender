@@ -398,15 +398,12 @@ export class ModelRender extends Render {
     placements: Placement[],
     color?: string,
   ): Promise<void> {
-    // Dyeable entities (banners, dyed shulker box): colour is a render parameter, not a block. Default
-    // "white". "texture" mode appends the colour to the texture path; "tint" mode dyes `tintCube`.
-    const dye = color ?? "white";
-    const texturePath = def.dye === "texture" ? `${def.texture}_${dye}` : def.texture;
-    const effectiveTint = def.dye === "tint" ? dyeTint(dye) : def.tint;
-    // Geometry + transform come entirely from Mojang's client.jar at runtime (def.source) — nothing
-    // is bundled. If the jar can't be reached, the entity simply isn't drawn.
+    // Geometry, transform AND (for derived-geometry entities) the texture come entirely from Mojang's
+    // client.jar at runtime (def.source) — nothing is bundled. If the jar can't be reached, the entity
+    // simply isn't drawn.
     let groups: ResolvedEntityModel["groups"] = [];
     let transformOps: TransformOp[] | undefined;
+    let runtimeTexture: string | undefined;
     try {
       const jar = await jarSourceFor(MC_VERSION);
       const runtime = await resolveTileEntity(def.source, jar);
@@ -414,10 +411,21 @@ export class ModelRender extends Render {
       // The extracted transform, or the def's generic one (the conduit centering) when the source
       // exposes no transform method.
       transformOps = runtime.transform.length ? runtime.transform : def.transform;
+      runtimeTexture = runtime.texture;
     } catch (err) {
-      console.warn(`[MineRender] runtime geometry for ${def.texture} unavailable`, err);
+      console.warn(`[MineRender] runtime geometry for ${def.texture ?? "tile entity"} unavailable`, err);
       return;
     }
+    // Texture: the explicit one, else the renderer's derived single texture. Dyeable entities (banners,
+    // dyed shulker box) take colour as a render parameter (default "white"): "texture" mode appends the
+    // colour to the path, "tint" mode dyes `tintCube`.
+    const baseTexture = def.texture ?? runtimeTexture;
+    if (!baseTexture) {
+      console.warn(`[MineRender] no texture for tile entity`, def.source);
+      return;
+    }
+    const texturePath = def.dye === "texture" ? `${baseTexture}_${color ?? "white"}` : baseTexture;
+    const effectiveTint = def.dye === "tint" ? dyeTint(color ?? "white") : def.tint;
     const resolved: ResolvedEntityModel = { groups };
     const image = await loadTextureImage(this.source, texturePath, this.cache);
     const texture = createTexture(image);

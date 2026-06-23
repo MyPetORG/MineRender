@@ -25,6 +25,12 @@ export interface DerivedBlockEntities {
   blockToRenderer: Map<string, string>;
   /** renderer simple-name → the geometry methods it builds (own create*Layer + baked ModelLayers). */
   rendererGeom: Map<string, GeomRef[]>;
+  /**
+   * renderer simple-name → the block-entity-atlas texture paths it references (entity/…), from
+   * `SpriteMapper.defaultNamespaceApply("…")` calls. A single entry means an unambiguous texture;
+   * several (or none) means a per-variant / shader / animated renderer the texture can't be auto-picked.
+   */
+  rendererTexture: Map<string, string[]>;
 }
 
 // ---- minimal class-file reader: constant pool (with owners), BootstrapMethods, method bytecode ----
@@ -34,6 +40,8 @@ interface ParsedClass {
   code: Map<string, Uint8Array>;
   /** every method body, including each overload (e.g. a renderer's 3 constructors). */
   allBodies: Uint8Array[];
+  /** the String value at a constant-pool index (for ldc), or undefined if it isn't a String. */
+  ldcString(i: number): string | undefined;
   /** invokedynamic CP index → the impl method's owner class (LambdaMetafactory's 2nd bootstrap arg). */
   indyImplClass(i: number): string;
 }
@@ -154,8 +162,12 @@ function parseClass(bytes: Uint8Array): ParsedClass {
     }
     p = end;
   }
+  const ldcString = (i: number) => {
+    const e = cp[i];
+    return e?.tag === 8 ? utf8(e.ref!) : undefined;
+  };
   const indyImplClass = (i: number) => member(cp[bootstraps[cp[i]!.a!]!.args[1]!]!.ref!).owner;
-  return { member, code, allBodies, indyImplClass };
+  return { member, code, allBodies, ldcString, indyImplClass };
 }
 
 // Fixed lengths of the opcodes we step over while scanning (others default to 1).
@@ -298,28 +310,51 @@ async function build(jar: ClassReader): Promise<DerivedBlockEntities> {
     }
   });
 
-  // renderer simple-name → its geometry methods (own create*Layer + the ModelLayers it bakes)
+  // renderer simple-name → its geometry methods (own create*Layer + the ModelLayers it bakes) + the
+  // block-entity-atlas textures it references.
   const rendererGeom = new Map<string, GeomRef[]>();
+  const rendererTexture = new Map<string, string[]>();
   const blockToRenderer = new Map<string, string>();
   for (const [type, renderer] of typeToRenderer) {
     for (const b of typeToBlocks.get(type) ?? []) blockToRenderer.set(b, renderer);
     if (renderer === "BlockEntityRenderers" || rendererGeom.has(renderer)) continue;
     const cls = await get("client/renderer/blockentity/" + renderer);
     const found = new Map<string, GeomRef>();
+    const textures = new Set<string>();
     const rendererCls = "renderer/blockentity/" + renderer; // net/minecraft/client/-relative
     for (const m of cls.code.keys())
       if (/^create\w*Layer$/.test(m))
         found.set(rendererCls + "." + m, { cls: rendererCls, method: m });
-    for (const body of cls.allBodies)
+    for (const body of cls.allBodies) {
+      // A texture is `ldc "<sprite>"` immediately before SpriteMapper.defaultNamespaceApply(); the
+      // block-entities atlas lives under textures/entity/, so the path is "entity/" + the sprite name.
+      let pendingTexture: string | undefined;
       scan(body, (op, dv, c) => {
         if (op === 0xb2) {
           const m = cls.member(dv.getUint16(c + 1));
           const g = m.owner.endsWith("/ModelLayers") ? layerMethod.get(m.name) : undefined;
           if (g) found.set(g.cls + "." + g.method, g);
         }
+        const ldc =
+          op === 0x12
+            ? cls.ldcString(body[c + 1]!)
+            : op === 0x13
+              ? cls.ldcString(dv.getUint16(c + 1))
+              : undefined;
+        if (ldc !== undefined) {
+          pendingTexture = ldc;
+          return;
+        }
+        if ((op === 0xb6 || op === 0xb8 || op === 0xb9) && pendingTexture !== undefined) {
+          if (cls.member(dv.getUint16(c + 1)).name === "defaultNamespaceApply")
+            textures.add("entity/" + pendingTexture);
+        }
+        pendingTexture = undefined;
       });
+    }
     rendererGeom.set(renderer, [...found.values()]);
+    rendererTexture.set(renderer, [...textures]);
   }
 
-  return { blockToRenderer, rendererGeom };
+  return { blockToRenderer, rendererGeom, rendererTexture };
 }

@@ -60,6 +60,8 @@ export interface TileEntitySource {
 export interface ResolvedTileEntity {
   model: EntityModelJson;
   transform: TransformOp[];
+  /** The renderer's single block-entity-atlas texture (entity/…), when it has exactly one — derived. */
+  texture?: string;
 }
 
 /** Fetch the named classes and reconstruct a block entity's geometry + transform from bytecode. */
@@ -107,7 +109,15 @@ export async function resolveTileEntity(
     }
   }
 
-  return { model: { groups }, transform };
+  // When the geometry spec is derived (renderer-based), the renderer may reference exactly one
+  // block-entity texture — surface it so the registry can omit a hardcoded texture string.
+  let texture: string | undefined;
+  if (derived && isDerived(src.geom)) {
+    const tex = derived.rendererTexture.get(src.geom.renderer) ?? [];
+    if (tex.length === 1) texture = tex[0];
+  }
+
+  return { model: { groups }, transform, texture };
 }
 
 /** A JarSource for a Minecraft version, resolving the client.jar URL via Mojang's manifest (cached). */

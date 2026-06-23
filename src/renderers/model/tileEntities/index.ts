@@ -13,8 +13,11 @@ export type TransformOp =
 export interface TileEntityDef {
   /** Where this entity's geometry + transform live in Mojang's code — extracted from the jar at runtime. */
   source: TileEntitySource;
-  /** Full texture path under `textures/`, e.g. "entity/chest/normal". */
-  texture: string;
+  /**
+   * Full texture path under `textures/`, e.g. "entity/chest/normal". Optional: when omitted and the
+   * geometry is derived (renderer-based), the renderer's single block-entity texture is used instead.
+   */
+  texture?: string;
   /** Optional Y rotation in degrees applied to the placed model. */
   rotateY?: number;
   /**
@@ -91,7 +94,9 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
   chest: { source: CHEST_SOURCE, texture: "entity/chest/normal" },
   trapped_chest: { source: CHEST_SOURCE, texture: "entity/chest/trapped" },
   ender_chest: { source: CHEST_SOURCE, texture: "entity/chest/ender" },
-  // Conduit: the inactive shell from the renderer, centred in the block (DEFAULT_TRANSFORMATION).
+  // Conduit: the inactive shell from the renderer, centred in the block (DEFAULT_TRANSFORMATION). The
+  // texture stays explicit — ConduitRenderer references several sprites (shell/eye/wind/cage), so it has
+  // no single auto-derivable texture.
   conduit: {
     source: { geom: { renderer: "ConduitRenderer", layer: "createShellLayer" } },
     texture: "entity/conduit/base",
@@ -110,6 +115,14 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
   // data component (a render parameter here) → entity/shulker/shulker_<colour>.
   shulker_box: { source: SHULKER_SOURCE, texture: "entity/shulker/shulker", cutout: true },
   dyed_shulker_box: { source: SHULKER_SOURCE, texture: "entity/shulker/shulker", dye: "texture", cutout: true },
+  // Auto-derived from the jar: a single block-entity texture (via SpriteMapper.defaultNamespaceApply) +
+  // derived geometry, texture OMITTED (taken from the renderer), centred in the block. The enchanting
+  // table is its floating book; it reads well centred. (The bell also derives cleanly but its scale is
+  // inline in submit() — not a derivable transform method — so it renders oversized; left out.)
+  enchanting_table: {
+    source: { geom: { renderer: "EnchantTableRenderer", layer: "createBodyLayer" } },
+    transform: [["t", 8, 8, 8]],
+  },
 };
 
 // Banners: 26.2 has a single `banner` block (+ `wall_banner`); the dye colour is a data component, so
