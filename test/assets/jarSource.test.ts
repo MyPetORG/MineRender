@@ -64,4 +64,20 @@ describe("JarSource — range fetch + inflate (mocked network)", () => {
     expect(new TextDecoder().decode(bytes)).toBe("cached bytes");
     expect(ranges).toHaveLength(0); // cache hit → no range requests
   });
+
+  it("tolerates a CDN that ignores Range and returns 200 + the whole file", async () => {
+    const zip = fromB64(TEST_ZIP_B64);
+    let fetches = 0;
+    // Every request ignores Range and returns the entire archive with status 200.
+    globalThis.fetch = (async () => {
+      fetches++;
+      return new Response(zip as BodyInit, { status: 200 });
+    }) as typeof fetch;
+
+    const jar = new JarSource("https://example.test/test.jar", zip.length, fakeCache());
+    const bytes = await jar.classBytes("greeting.txt");
+    expect(new TextDecoder().decode(bytes)).toBe("hello hello hello hello hello hello hello hello world\n");
+    // The full body is kept after the first 200; every later slice is served from memory.
+    expect(fetches).toBe(1);
+  });
 });
