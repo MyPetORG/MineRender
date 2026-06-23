@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { parseJavaClass, entityGroupsFromClass } from "../../src/formats/jarModel";
+import {
+  parseJavaClass,
+  entityGroupsFromClass,
+  transformOpsFromMethod,
+  rootSetupOps,
+} from "../../src/formats/jarModel";
 
 // A SYNTHETIC fixture: a .class compiled from our OWN stub whose classes merely mimic the method
 // names/signatures of Mojang's model builder (CubeListBuilder.texOffs/addBox, PartPose.offset). It
@@ -36,5 +41,25 @@ describe("jarModel — geometry from .class bytecode", () => {
     const cls = parseJavaClass(fromB64(M_CLASS_B64));
     expect(cls.methodCode("createBodyLayer")).not.toBeNull();
     expect(cls.methodCode("nonexistent")).toBeNull();
+  });
+});
+
+// Synthetic fixture: createTransform = new Mat().translation(0.5,0,0.5).rotate(null).scale(-1,-1,1);
+// setupAnim sets this.root.y = 0 and this.root.zRot = (float)Math.PI. Mat/Part are our own stubs.
+const TX_CLASS_B64 =
+  "yv66vgAAAEUAMAoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWBwAIAQAEUGFydAoABwADCQALAAwHAA0MAA4ADwEAAlRYAQAEcm9vdAEABkxQYXJ0OwcAEQEAA01hdAoAEAADBD8AAAAKABAAFQwAFgAXAQALdHJhbnNsYXRpb24BAAooRkZGKUxNYXQ7CgAQABkMABoAGwEABnJvdGF0ZQEAGShMamF2YS9sYW5nL09iamVjdDspTE1hdDsEv4AAAAoAEAAeDAAfABcBAAVzY2FsZQkABwAhDAAiACMBAAF5AQABRgcAJQEADmphdmEvbGFuZy9NYXRoBEBJD9sJAAcAKAwAKQAjAQAEelJvdAEABENvZGUBAA9MaW5lTnVtYmVyVGFibGUBAA9jcmVhdGVUcmFuc2Zvcm0BAAlzZXR1cEFuaW0BAApTb3VyY2VGaWxlAQAHVFguamF2YQAhAAsAAgAAAAEABAAOAA8AAAADAAEABQAGAAEAKgAAACwAAwABAAAAECq3AAEquwAHWbcACbUACrEAAAABACsAAAAKAAIAAAAJAAQACgAJACwABgABACoAAAA5AAQAAAAAAB27ABBZtwASEhMLEhO2ABQBtgAYEhwSHAy2AB1XsQAAAAEAKwAAAAoAAgAAAAwAHAANAAEALQAGAAEAKgAAADIAAgABAAAAEiq0AAoLtQAgKrQAChImtQAnsQAAAAEAKwAAAA4AAwAAAA8ACAAQABEAEQABAC4AAAACAC8=";
+
+describe("jarModel — transforms from renderer bytecode", () => {
+  it("extracts a Matrix4f translate/scale chain (16-unit space), skipping rotate()", () => {
+    const cls = parseJavaClass(fromB64(TX_CLASS_B64));
+    expect(transformOpsFromMethod(cls, "createTransform")).toEqual([
+      ["t", 8, 0, 8],
+      ["s", -1, -1, 1],
+    ]);
+  });
+
+  it("recovers a root.zRot = PI flip from setupAnim (180° about Z == scale -1,-1,1)", () => {
+    const cls = parseJavaClass(fromB64(TX_CLASS_B64));
+    expect(rootSetupOps(cls, "setupAnim")).toEqual([["s", -1, -1, 1]]);
   });
 });

@@ -121,7 +121,13 @@ export function parseJavaClass(bytes: Uint8Array): JavaClass {
       }
       p = end;
     }
-    if (code) codeByMethod.set(utf8(nameI), code);
+    if (code) {
+      // Keep the longest body per name, so a synthetic bridge (e.g. setupAnim(Object) delegating to
+      // setupAnim(Unit)) doesn't shadow the real method.
+      const name = utf8(nameI);
+      const prev = codeByMethod.get(name);
+      if (!prev || code.length > prev.length) codeByMethod.set(name, code);
+    }
   }
 
   return { utf8, member, ldc, methodCode: (name) => codeByMethod.get(name) ?? null };
@@ -347,4 +353,127 @@ export function entityGroupsFromClass(
   // Texture size: LayerDefinition.create(mesh, w, h) — read from a sibling const if present; the
   // renderer normalises UVs by the actual texture at draw time, so 64×64 is a safe default.
   return { groups: groupsOut, size: [64, 64] };
+}
+
+export type TransformOp = ["t", number, number, number] | ["s", number, number, number];
+
+/**
+ * Walk a renderer method that builds a placement `Matrix4f` (e.g. SkullBlockRenderer's
+ * createGroundTransformation `new Matrix4f().translation(0.5,0,0.5).rotate(facing).scale(-1,-1,1)`)
+ * and recover its translate/scale ops in MineRender form — translations scaled to 16-unit block
+ * space. Facing `rotate(...)` calls (the per-placement orientation) are skipped, matching the offline
+ * extractor. Transforms are Mojang's placement design, so they're recovered at runtime, never stored.
+ */
+export function transformOpsFromMethod(cls: JavaClass, method: string): TransformOp[] {
+  const code = cls.methodCode(method);
+  if (!code) throw new Error(`method ${method} not found`);
+  const cdv = new DataView(code.buffer, code.byteOffset, code.byteLength);
+  const stack: (number | null)[] = [];
+  const ops: TransformOp[] = [];
+  let c = 0;
+  while (c < code.length) {
+    const op = code[c]!;
+    let pushV: number | null = null;
+    if (op === 0x0b) pushV = 0;
+    else if (op === 0x0c) pushV = 1;
+    else if (op === 0x0d) pushV = 2;
+    else if (op >= 0x02 && op <= 0x08) pushV = op - 0x03;
+    else if (op === 0x10) pushV = cdv.getInt8(c + 1);
+    else if (op === 0x11) pushV = cdv.getInt16(c + 1);
+    else if (op === 0x12) {
+      const v = cls.ldc(code[c + 1]!);
+      pushV = typeof v === "number" ? v : null;
+    } else if (op === 0x13) {
+      const v = cls.ldc(cdv.getUint16(c + 1));
+      pushV = typeof v === "number" ? v : null;
+    } else if (op >= 0xb6 && op <= 0xb9) {
+      const { name, desc } = cls.member(cdv.getUint16(c + 1));
+      const k = argCount(desc) + (op === 0xb8 ? 0 : 1);
+      const args = stack.splice(stack.length - k, k);
+      const nums = args.filter((x): x is number => typeof x === "number");
+      if ((name === "translation" || name === "translate") && nums.length >= 3) {
+        ops.push(["t", f(nums[0]! * 16), f(nums[1]! * 16), f(nums[2]! * 16)]);
+      } else if (name === "scale" && nums.length >= 3) {
+        ops.push(["s", f(nums[0]!), f(nums[1]!), f(nums[2]!)]);
+      } // rotate(...) and everything else: skip
+      stack.push(null); // the returned Matrix4f is not a number
+      c += OP_LEN[op] ?? 1;
+      continue;
+    }
+    stack.push(pushV);
+    c += OP_LEN[op] ?? 1;
+  }
+  return ops;
+}
+
+const PI = Math.PI;
+
+/**
+ * Recover transform ops a model imposes in its `setupAnim` via constant field writes on the root part
+ * (e.g. the copper golem statue's `this.root.zRot = (float)Math.PI` — the entity flip). A rotation of
+ * ±π about an axis equals a 180° flip = a `scale` of -1 on the other two axes; a constant root
+ * position write becomes a translate (16-unit space).
+ */
+export function rootSetupOps(cls: JavaClass, method = "setupAnim"): TransformOp[] {
+  const code = cls.methodCode(method);
+  if (!code) return [];
+  const cdv = new DataView(code.buffer, code.byteOffset, code.byteLength);
+  const ops: TransformOp[] = [];
+  const stack: ({ field: string } | number | null)[] = [];
+  let c = 0;
+  while (c < code.length) {
+    const op = code[c]!;
+    if (op >= 0x85 && op <= 0x93) {
+      c += 1; // numeric conversions (i2f/d2f/…): leave the value unchanged for our purposes
+      continue;
+    }
+    let pushV: { field: string } | number | null = null;
+    if (op === 0x0b) pushV = 0;
+    else if (op === 0x0c) pushV = 1;
+    else if (op === 0x0d) pushV = 2;
+    else if (op >= 0x02 && op <= 0x08) pushV = op - 0x03;
+    else if (op === 0x10) pushV = cdv.getInt8(c + 1);
+    else if (op === 0x11) pushV = cdv.getInt16(c + 1);
+    else if (op === 0x12) {
+      const v = cls.ldc(code[c + 1]!);
+      pushV = typeof v === "number" ? v : null;
+    } else if (op === 0x13) {
+      const v = cls.ldc(cdv.getUint16(c + 1));
+      pushV = typeof v === "number" ? v : null;
+    } else if (op === 0xb2) {
+      pushV = cls.member(cdv.getUint16(c + 1)).name === "PI" ? PI : null; // getstatic Math.PI
+    } else if (op === 0xb4) {
+      // getfield: pop the receiver, push the field name marker
+      stack.pop();
+      pushV = { field: cls.member(cdv.getUint16(c + 1)).name };
+    } else if (op === 0xb5) {
+      // putfield <field> = value: pop value + the part ref it's written on
+      const field = cls.member(cdv.getUint16(c + 1)).name;
+      const value = stack.pop();
+      const ref = stack.pop();
+      const onRoot = ref && typeof ref === "object" && ref.field === "root";
+      if (onRoot && typeof value === "number") {
+        const isPi = Math.abs(Math.abs(value) - PI) < 0.01;
+        if (field === "zRot" && isPi) ops.push(["s", -1, -1, 1]);
+        else if (field === "xRot" && isPi) ops.push(["s", 1, -1, -1]);
+        else if (field === "yRot" && isPi) ops.push(["s", -1, 1, -1]);
+        else if ((field === "x" || field === "y" || field === "z") && value !== 0)
+          ops.push([
+            "t",
+            field === "x" ? value : 0,
+            field === "y" ? value : 0,
+            field === "z" ? value : 0,
+          ]);
+      }
+      c += 3;
+      continue;
+    } else if (op >= 0xb6 && op <= 0xb9) {
+      const { desc } = cls.member(cdv.getUint16(c + 1));
+      stack.splice(stack.length - (argCount(desc) + (op === 0xb8 ? 0 : 1)));
+      pushV = null;
+    }
+    stack.push(pushV);
+    c += OP_LEN[op] ?? 1;
+  }
+  return ops;
 }
