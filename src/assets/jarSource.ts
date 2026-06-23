@@ -9,25 +9,30 @@ import { findCentralDirectory, parseCentralDirectory, localDataOffset, type ZipE
 
 const MANIFEST = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json";
 
-/** Resolve a Minecraft version id → its client.jar download URL via Mojang's version manifest. */
-export async function resolveClientJarUrl(version: string): Promise<string> {
+/**
+ * Resolve a Minecraft version id → its client.jar download URL AND size via Mojang's version manifest.
+ * The size is needed because browsers can't use suffix ranges (`bytes=-N`) against this CDN and can't
+ * read `Content-Range` (not CORS-exposed) — so the jar tail is fetched with an explicit range instead.
+ */
+export async function resolveClientJar(version: string): Promise<{ url: string; size: number }> {
   const manifest = (await (await fetch(MANIFEST)).json()) as {
     versions: { id: string; url: string }[];
   };
   const entry = manifest.versions.find((v) => v.id === version);
   if (!entry) throw new Error(`version ${version} not in Mojang manifest`);
   const meta = (await (await fetch(entry.url)).json()) as {
-    downloads: { client: { url: string } };
+    downloads: { client: { url: string; size: number } };
   };
-  return meta.downloads.client.url;
+  return { url: meta.downloads.client.url, size: meta.downloads.client.size };
 }
 
 async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
-  // `data as BlobPart`: a Uint8Array is a valid BlobPart at runtime; the cast only sidesteps TS 5.7's
-  // stricter Uint8Array<ArrayBufferLike> generic.
-  const blob = new Blob([data as BlobPart]);
-  const stream = blob.stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  // Feed the bytes through DecompressionStream directly (no Blob — its .stream() isn't universal).
+  // The cast only sidesteps TS 5.7's stricter Uint8Array<ArrayBufferLike> generic; it's a valid chunk.
+  const ds = new DecompressionStream("deflate-raw");
+  const writer = ds.writable.getWriter();
+  void writer.write(data as Uint8Array<ArrayBuffer>).then(() => writer.close());
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
 }
 
 /**
@@ -39,7 +44,10 @@ export class JarSource {
   private directory: Map<string, ZipEntry> | null = null;
   private readonly cache = new Map<string, Promise<Uint8Array>>();
 
-  constructor(private readonly jarUrl: string) {}
+  constructor(
+    private readonly jarUrl: string,
+    private readonly fileSize: number,
+  ) {}
 
   private async range(start: number, end: number): Promise<Uint8Array> {
     const res = await fetch(this.jarUrl, { headers: { Range: `bytes=${start}-${end}` } });
@@ -49,15 +57,15 @@ export class JarSource {
   }
 
   private async loadDirectory(): Promise<Map<string, ZipEntry>> {
-    // Suffix range grabs the tail (EOCD + most central directories) and reveals the total size.
-    const res = await fetch(this.jarUrl, { headers: { Range: "bytes=-65536" } });
-    const tail = new Uint8Array(await res.arrayBuffer());
-    const total = Number(res.headers.get("content-range")?.split("/")[1] ?? 0);
+    // Explicit tail range (no suffix range / no Content-Range needed; both are blocked in browsers).
+    const tailLen = Math.min(65536, this.fileSize);
+    const tailStart = this.fileSize - tailLen;
+    const tail = await this.range(tailStart, this.fileSize - 1);
     const cd = findCentralDirectory(tail);
-    // The central directory may be larger than the tail we grabbed; fetch it precisely.
+    // The central directory may start before the tail we grabbed; fetch it precisely if so.
     const cdBytes =
-      total && cd.offset >= total - tail.length
-        ? tail.subarray(cd.offset - (total - tail.length))
+      cd.offset >= tailStart
+        ? tail.subarray(cd.offset - tailStart)
         : await this.range(cd.offset, cd.offset + cd.size - 1);
     return parseCentralDirectory(cdBytes);
   }
