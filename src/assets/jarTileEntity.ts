@@ -26,6 +26,8 @@ export interface TileEntitySource {
   setupAnim?: { cls: string };
   /** Part names to drop (e.g. the shulker box doesn't render the mob model's "head"). */
   skipParts?: string[];
+  /** Extra layer methods whose groups are merged in (e.g. the decorated pot's base + sides layers). */
+  layers?: { cls: string; method: string }[];
 }
 
 export interface ResolvedTileEntity {
@@ -39,9 +41,13 @@ export async function resolveTileEntity(
   jar: JarSource,
 ): Promise<ResolvedTileEntity> {
   const geomClass = parseJavaClass(await jar.classBytes(CLIENT + src.geom.cls + ".class"));
-  const { groups } = entityGroupsFromClass(geomClass, src.geom.method, {
+  const groups = entityGroupsFromClass(geomClass, src.geom.method, {
     skipParts: src.skipParts,
-  });
+  }).groups;
+  for (const layer of src.layers ?? []) {
+    const lc = parseJavaClass(await jar.classBytes(CLIENT + layer.cls + ".class"));
+    groups.push(...entityGroupsFromClass(lc, layer.method).groups);
+  }
 
   let transform: TransformOp[] = [];
   if (src.transform) {

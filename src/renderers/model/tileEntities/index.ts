@@ -99,6 +99,10 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
   ender_chest: { source: CHEST_SOURCE, model: chestModel, texture: "entity/chest/ender" },
   conduit: { model: conduitModel, texture: "entity/conduit/base", cutout: true },
   decorated_pot: {
+    source: {
+      geom: { cls: "renderer/blockentity/DecoratedPotRenderer", method: "createBaseLayer" },
+      layers: [{ cls: "renderer/blockentity/DecoratedPotRenderer", method: "createSidesLayer" }],
+    },
     model: decorated_potModel,
     texture: "entity/decorated_pot/decorated_pot_base",
     doubleSide: true,
