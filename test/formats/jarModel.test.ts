@@ -1,0 +1,40 @@
+import { describe, it, expect } from "vitest";
+import { parseJavaClass, entityGroupsFromClass } from "../../src/formats/jarModel";
+
+// A SYNTHETIC fixture: a .class compiled from our OWN stub whose classes merely mimic the method
+// names/signatures of Mojang's model builder (CubeListBuilder.texOffs/addBox, PartPose.offset). It
+// contains NO Minecraft code. createBodyLayer() builds:
+//   part "a": texOffs(0,0).addBox(1,2,3, 4,5,6)  @ PartPose.ZERO
+//   part "b": texOffs(8,9).addBox(0,0,0, 2,2,2)  @ PartPose.offset(10,20,30)
+const M_CLASS_B64 =
+  "yv66vgAAAEUAOwoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWCgAIAAkHAAoMAAsADAEAAVABAARyb290AQAFKClMUDsIAA4BAAFhCgAQABEHABIMABMAFAEAAUIBAAZjcmVhdGUBAAUoKUxCOwoAEAAWDAAXABgBAAd0ZXhPZmZzAQAHKElJKUxCOwRAQAAABECAAAAEQKAAAARAwAAACgAQAB4MAB8AIAEABmFkZEJveAEACyhGRkZGRkYpTEI7CQAiACMHACQMACUAJgEABFBvc2UBAARaRVJPAQAGTFBvc2U7CgAIACgMACkAKgEAEWFkZE9yUmVwbGFjZUNoaWxkAQAgKExqYXZhL2xhbmcvU3RyaW5nO0xCO0xQb3NlOylMUDsIACwBAAFiBEEgAAAEQaAAAARB8AAACgAiADEMADIAMwEABm9mZnNldAEACyhGRkYpTFBvc2U7BwA1AQABTQEABENvZGUBAA9MaW5lTnVtYmVyVGFibGUBAA9jcmVhdGVCb2R5TGF5ZXIBAApTb3VyY2VGaWxlAQAGTS5qYXZhACEANAACAAAAAAACAAEABQAGAAEANgAAAB0AAQABAAAABSq3AAGxAAAAAQA3AAAABgABAAAACgAJADgABgABADYAAABrAAkAAQAAAEe4AAdLKhINuAAPAwO2ABUMDRIZEhoSGxIctgAdsgAhtgAnVyoSK7gADxAIEAm2ABULCwsNDQ22AB0SLRIuEi+4ADC2ACdXsQAAAAEANwAAABIABAAAAAwABAANACMADgBGAA8AAQA5AAAAAgA6";
+
+function fromB64(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+describe("jarModel — geometry from .class bytecode", () => {
+  it("reconstructs addBox boxes and applies PartPose.offset", () => {
+    const cls = parseJavaClass(fromB64(M_CLASS_B64));
+    const { groups } = entityGroupsFromClass(cls, "createBodyLayer");
+    const cubes = groups.flatMap((g) => g.cubes);
+    expect(cubes).toHaveLength(2);
+    // part "a": PartPose.ZERO -> raw addBox values
+    expect(cubes[0]!.origin).toEqual([1, 2, 3]);
+    expect(cubes[0]!.size).toEqual([4, 5, 6]);
+    // part "b": addBox(0,0,0) + PartPose.offset(10,20,30)
+    expect(cubes[1]!.origin).toEqual([10, 20, 30]);
+    expect(cubes[1]!.size).toEqual([2, 2, 2]);
+    // a non-rotated layer collapses to a single main group
+    expect(groups.filter((g) => g.rotation?.some((r) => r !== 0))).toHaveLength(0);
+  });
+
+  it("reads the named method's bytecode and the constant pool", () => {
+    const cls = parseJavaClass(fromB64(M_CLASS_B64));
+    expect(cls.methodCode("createBodyLayer")).not.toBeNull();
+    expect(cls.methodCode("nonexistent")).toBeNull();
+  });
+});
