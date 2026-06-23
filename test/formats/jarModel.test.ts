@@ -56,6 +56,18 @@ describe("jarModel — geometry from .class bytecode", () => {
     expect(cubes[0]!.origin).toEqual([1, 2, 3]);
     expect(cubes[0]!.size).toEqual([4, 5, 6]); // depth 6 survives — the stack stayed in sync
   });
+
+  // createBodyLayer: create().texOffs(0,0).mirror(true).addBox(1,2,3,4,5,6).mirror(false).addBox(7,8,9,2,2,2)
+  const MR_CLASS_B64 =
+    "yv66vgAAAEUAPAoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWBwAIAQACTUQKAAcAAwoABwALDAAMAA0BAAdnZXRSb290AQAGKClMUEQ7CAAPAQABYQoAEQASBwATDAAUABUBAAFCAQAGY3JlYXRlAQAFKClMQjsKABEAFwwAGAAZAQAHdGV4T2ZmcwEAByhJSSlMQjsKABEAGwwAHAAdAQAGbWlycm9yAQAGKFopTEI7BEBAAAAEQIAAAARAoAAABEDAAAAKABEAIwwAJAAlAQAGYWRkQm94AQALKEZGRkZGRilMQjsEQOAAAARBAAAABEEQAAAJACoAKwcALAwALQAuAQABUAEABFpFUk8BAANMUDsKADAAMQcAMgwAMwA0AQACUEQBABFhZGRPclJlcGxhY2VDaGlsZAEAHihMamF2YS9sYW5nL1N0cmluZztMQjtMUDspTFBEOwcANgEAAk1SAQAEQ29kZQEAD0xpbmVOdW1iZXJUYWJsZQEAD2NyZWF0ZUJvZHlMYXllcgEAClNvdXJjZUZpbGUBAAdNUi5qYXZhACEANQACAAAAAAACAAEABQAGAAEANwAAAB0AAQABAAAABSq3AAGxAAAAAQA4AAAABgABAAAACwAJADkABgABADcAAABnAAkAAQAAAD+7AAdZtwAJSyq2AAoSDrgAEAMDtgAWBLYAGgwNEh4SHxIgEiG2ACIDtgAaEiYSJxIoDQ0NtgAisgAptgAvV7EAAAABADgAAAAWAAUAAAANAAgADgAOAA8AOgAOAD4AEQABADoAAAACADs=";
+
+  it("tracks .mirror(true/false) per box (left-side cubes get mirror, like the dragon head)", () => {
+    const cls = parseJavaClass(fromB64(MR_CLASS_B64));
+    const cubes = entityGroupsFromClass(cls, "createBodyLayer").groups.flatMap((g) => g.cubes);
+    expect(cubes).toHaveLength(2);
+    expect(cubes[0]!.mirror).toBe(true); // after mirror(true)
+    expect(cubes[1]!.mirror).toBeUndefined(); // after mirror(false)
+  });
 });
 
 // Synthetic fixture: createTransform = new Mat().translation(0.5,0,0.5).rotate(null).scale(-1,-1,1);

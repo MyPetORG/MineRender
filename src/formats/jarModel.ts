@@ -218,7 +218,12 @@ type Val =
   | { ref: "part"; part: Part }
   | { ref: "pose"; pose: Pose }
   | { ref: "obj" };
-type RawCube = { o: [number, number, number]; s: [number, number, number]; tex: [number, number] };
+type RawCube = {
+  o: [number, number, number];
+  s: [number, number, number];
+  tex: [number, number];
+  mirror?: boolean;
+};
 
 const isNum = (v: Val): v is number => typeof v === "number";
 
@@ -238,6 +243,7 @@ export function entityGroupsFromClass(
   const stack: Val[] = [];
   const locals = new Map<number, Part>();
   let tex: [number, number] = [0, 0];
+  let mirror = false; // CubeListBuilder.mirror() state; resets per create(), toggles per .mirror(b)
   let pending: RawCube[] = [];
   const mainCubes: EntityCube[] = [];
   const groups: EntityGroup[] = [];
@@ -247,6 +253,7 @@ export function entityGroupsFromClass(
       origin: rc.o.map((c, i) => f(part.off[i]! + part.scale * c)) as [number, number, number],
       size: rc.s.map((c) => f(c * part.scale)) as [number, number, number],
       uv: faceUvs(rc.tex[0], rc.tex[1], rc.s[0], rc.s[1], rc.s[2]),
+      ...(rc.mirror ? { mirror: true } : {}),
     }));
     if (rot.some((r) => Math.abs(r) > 1e-6)) {
       groups.push({ name: `g${groups.length}`, pivot: part.off, rotation: rot, cubes });
@@ -301,13 +308,20 @@ export function entityGroupsFromClass(
       const args = stack.splice(stack.length - k, k);
       const recv = op === 0xb8 ? undefined : args.shift();
       const nums = args.filter(isNum);
-      if (name === "texOffs") {
+      if (name === "create") {
+        mirror = false; // a fresh CubeListBuilder starts un-mirrored
+        pushV = { ref: "obj" };
+      } else if (name === "texOffs") {
         tex = [nums[0]!, nums[1]!];
+        pushV = recv ?? { ref: "obj" };
+      } else if (name === "mirror") {
+        // mirror() == mirror(true); mirror(Z) takes a boolean (int 0/1) — reflects subsequent boxes' U
+        mirror = nums.length === 0 ? true : nums[0] === 1;
         pushV = recv ?? { ref: "obj" };
       } else if (name === "addBox") {
         const [x, y, z, w, h, d] = nums;
         const boxTex: [number, number] = nums.length >= 8 ? [nums[6]!, nums[7]!] : tex;
-        pending.push({ o: [x!, y!, z!], s: [w!, h!, d!], tex: boxTex });
+        pending.push({ o: [x!, y!, z!], s: [w!, h!, d!], tex: boxTex, mirror });
         pushV = recv ?? { ref: "obj" };
       } else if (name === "offset" || name === "offsetAndRotation" || name === "rotation") {
         const off: [number, number, number] =
