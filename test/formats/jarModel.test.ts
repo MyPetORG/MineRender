@@ -100,6 +100,29 @@ describe("jarModel — geometry from .class bytecode", () => {
     expect(groups.flatMap((g) => g.cubes)).toHaveLength(2);
     expect(groups.some((g) => g.rotation?.some((r) => r !== 0))).toBe(true);
   });
+
+  // createBodyLayer(boolean standing): adds "pole" only when standing, and a "bar" whose width is a
+  // standing?10:20 ternary — like a banner's standing-vs-wall body. Branches keyed off a seeded param.
+  const BR_CLASS_B64 =
+    "yv66vgAAAEUAQAoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWBwAIAQAOTWVzaERlZmluaXRpb24KAAcAAwoABwALDAAMAA0BAAdnZXRSb290AQAGKClMUEQ7CAAPAQAEcG9sZQoAEQASBwATDAAUABUBAAFCAQAGY3JlYXRlAQAFKClMQjsKABEAFwwAGAAZAQAHdGV4T2ZmcwEAByhJSSlMQjsEQEAAAARAgAAABECgAAAEQMAAAAoAEQAfDAAgACEBAAZhZGRCb3gBAAsoRkZGRkZGKUxCOwkAIwAkBwAlDAAmACcBAAFQAQAEWkVSTwEAA0xQOwoAKQAqBwArDAAsAC0BAAJQRAEAEWFkZE9yUmVwbGFjZUNoaWxkAQAeKExqYXZhL2xhbmcvU3RyaW5nO0xCO0xQOylMUEQ7CAAvAQADYmFyBEDgAAAEQQAAAARBEAAABEEgAAAEQaAAAAcANgEAAkJSAQAEQ29kZQEAD0xpbmVOdW1iZXJUYWJsZQEAD2NyZWF0ZUJvZHlMYXllcgEABChaKVYBAA1TdGFja01hcFRhYmxlBwA9AQAQamF2YS9sYW5nL1N0cmluZwEAClNvdXJjZUZpbGUBAAdCUi5qYXZhACEANQACAAAAAAACAAEABQAGAAEANwAAAB0AAQABAAAABSq3AAGxAAAAAQA4AAAABgABAAAACwAJADkAOgABADcAAADLAAkAAwAAAFm7AAdZtwAJTCu2AApNGpkAIiwSDrgAEAMDtgAWDA0SGhIbEhwSHbYAHrIAIrYAKFcsEi64ABADA7YAFhIwEjESMhqZAAgSM6cABRI0DQ22AB6yACK2AChXsQAAAAIAOAAAABoABgAAAA0ACAAOAA0ADwARABAAMAASAFgAEwA7AAAAQAAD/QAwBwAHBwAp/wAZAAMBBwAHBwApAAYHACkHADwHABECAgL/AAEAAwEHAAcHACkABwcAKQcAPAcAEQICAgIAAQA+AAAAAgA/";
+
+  it("picks a branch from a seeded boolean param (banner standing-vs-wall body)", () => {
+    const cls = parseJavaClass(fromB64(BR_CLASS_B64));
+    const standing = entityGroupsFromClass(cls, "createBodyLayer", { args: [1] }).groups.flatMap(
+      (g) => g.cubes,
+    );
+    expect(standing.map((c) => c.origin)).toEqual([
+      [1, 2, 3], // "pole" included when standing
+      [7, 8, 9], // "bar"
+    ]);
+    expect(standing[1]!.size).toEqual([10, 2, 2]); // standing?10:20 -> 10
+
+    const wall = entityGroupsFromClass(cls, "createBodyLayer", { args: [0] }).groups.flatMap(
+      (g) => g.cubes,
+    );
+    expect(wall.map((c) => c.origin)).toEqual([[7, 8, 9]]); // pole skipped
+    expect(wall[0]!.size).toEqual([20, 2, 2]); // ternary -> 20
+  });
 });
 
 // Synthetic fixture: createTransform = new Mat().translation(0.5,0,0.5).rotate(null).scale(-1,-1,1);

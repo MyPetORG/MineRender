@@ -239,7 +239,7 @@ const isNum = (v: Val): v is number => typeof v === "number";
 export function entityGroupsFromClass(
   cls: JavaClass,
   method: string,
-  opts?: { skipParts?: string[] },
+  opts?: { skipParts?: string[]; args?: number[] },
 ): { groups: EntityGroup[]; size: [number, number] } {
   const skip = new Set(opts?.skipParts ?? []);
   const mainCubes: EntityCube[] = [];
@@ -262,13 +262,15 @@ export function entityGroupsFromClass(
   // Walk a method's bytecode, emitting its cubes into the shared accumulators. Recurses into
   // same-class static helpers that build a MeshDefinition (e.g. ShulkerModel.createShellMesh builds
   // the base+lid that createBodyLayer then extends with the head).
-  const walk = (methodName: string, seen: Set<string>): void => {
+  const walk = (methodName: string, seen: Set<string>, args?: number[]): void => {
     const code = cls.methodCode(methodName);
     if (!code || seen.has(methodName)) return;
     seen.add(methodName);
     const cdv = new DataView(code.buffer, code.byteOffset, code.byteLength);
     const stack: Val[] = [];
     const locals = new Map<number, Val>();
+    // Seed method parameters (e.g. a banner's standing/wall boolean) so int-branch ops can pick a path.
+    (args ?? []).forEach((a, i) => locals.set(i, a));
 
     let c = 0;
     while (c < code.length) {
@@ -292,11 +294,24 @@ export function entityGroupsFromClass(
         pushV = locals.get(op - 0x2a) ?? { ref: "obj" }; // aload_0..3
       else if (op === 0x19)
         pushV = locals.get(code[c + 1]!) ?? { ref: "obj" }; // aload
+      else if (op >= 0x1a && op <= 0x1d)
+        pushV = locals.get(op - 0x1a) ?? { ref: "obj" }; // iload_0..3 (e.g. a boolean param)
+      else if (op === 0x15)
+        pushV = locals.get(code[c + 1]!) ?? { ref: "obj" }; // iload
       else if (op === 0x3a || (op >= 0x4b && op <= 0x4e)) {
         // astore / astore_0..3 — keep the stored value (a part or a reusable builder) by local index
         const n = op === 0x3a ? code[c + 1]! : op - 0x4b;
         locals.set(n, stack.pop() ?? { ref: "obj" });
         c += OP_LEN[op] ?? 1;
+        continue;
+      } else if (op === 0xa7) {
+        c += cdv.getInt16(c + 1); // goto (signed offset)
+        continue;
+      } else if (op === 0x99 || op === 0x9a) {
+        // ifeq / ifne on an int (a seeded boolean param) — pick the branch instead of walking both
+        const v = stack.pop();
+        const jump = op === 0x99 ? v === 0 : typeof v === "number" && v !== 0;
+        c += jump ? cdv.getInt16(c + 1) : 3;
         continue;
       } else if (op === 0x59) {
         // dup — duplicate the stack top. Used by the `new X(args)` idiom (e.g. addBox's trailing
@@ -402,7 +417,7 @@ export function entityGroupsFromClass(
   };
 
   if (!cls.methodCode(method)) throw new Error(`method ${method} not found`);
-  walk(method, new Set());
+  walk(method, new Set(), opts?.args);
 
   const groupsOut: EntityGroup[] = [];
   if (mainCubes.length) groupsOut.push({ name: "main", pivot: [0, 0, 0], cubes: mainCubes });
