@@ -97,6 +97,10 @@ function toResolved(spec: BlockStateModelRef | BlockStateModelRef[]): ResolvedVa
  *          map (multipart) or no key matches. When a variant maps to a weighted
  *          list of models, the first entry is chosen (deterministic).
  */
+// Property values a stateless preview prefers when every variant is property-keyed: a straight,
+// right-side-up shape. Without this, stairs default to their first-listed `shape=inner_left` variant.
+const STATELESS_PREFERRED: Record<string, string> = { shape: "straight", half: "bottom" };
+
 export function resolveBlockStateVariant(
   bs: BlockStateJson,
   variant: string,
@@ -107,12 +111,25 @@ export function resolveBlockStateVariant(
     if (!keyMatches(key, props)) continue;
     return toResolved(spec);
   }
-  // No key matched. For a stateless request (empty variant) fall back to the first declared variant,
-  // so a block whose every variant is keyed on properties (doors, trapdoors) renders a representative
-  // default state instead of nothing. A non-empty but unmatched variant still returns null.
+  // No key matched. For a stateless request (empty variant) fall back to a representative default
+  // state so a block whose every variant is keyed on properties (doors, trapdoors, stairs) renders
+  // something instead of nothing. Prefer the most "default-looking" variant rather than blindly the
+  // first declared one — stairs list an inner-corner shape first (`shape=inner_left`), which reads as
+  // a wrong cornered block; a straight, right-side-up step is what a preview should show. A non-empty
+  // but unmatched variant still returns null.
   if (variant === "") {
-    const first = Object.values(bs.variants)[0];
-    return first ? toResolved(first) : null;
+    let bestSpec = Object.values(bs.variants)[0];
+    let bestScore = -1;
+    for (const [key, spec] of Object.entries(bs.variants)) {
+      const p = parseProps(key);
+      let score = 0;
+      for (const [pk, pv] of Object.entries(STATELESS_PREFERRED)) if (p.get(pk) === pv) score += 1;
+      if (score > bestScore) {
+        bestScore = score;
+        bestSpec = spec;
+      }
+    }
+    return bestSpec ? toResolved(bestSpec) : null;
   }
   return null;
 }

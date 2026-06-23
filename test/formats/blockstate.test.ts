@@ -90,6 +90,20 @@ describe("resolveBlockStateVariant", () => {
     expect(resolveBlockStateVariant(bs, "facing=south")).toBeNull();
   });
 
+  it("prefers a straight, bottom shape for a stateless stairs request (not the first inner corner)", () => {
+    // Stairs list an inner-corner variant FIRST; a preview should show a regular straight step.
+    const bs: BlockStateJson = {
+      variants: {
+        "facing=east,half=bottom,shape=inner_left": { model: "minecraft:block/oak_stairs_inner" },
+        "facing=east,half=top,shape=straight": { model: "minecraft:block/oak_stairs", x: 180 },
+        "facing=east,half=bottom,shape=straight": { model: "minecraft:block/oak_stairs" },
+      },
+    };
+    const r = resolveBlockStateVariant(bs, "");
+    expect(r?.model).toBe("block/oak_stairs"); // straight + bottom, not inner_left and not top
+    expect(r?.x).toBeUndefined();
+  });
+
   it("returns null for a multipart blockstate (unsupported)", () => {
     const bs: BlockStateJson = {
       multipart: [{ apply: { model: "minecraft:block/glass_pane_post" } }],
