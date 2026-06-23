@@ -6,6 +6,7 @@
 // DecompressionStream. Resolution of the jar URL goes through Mojang's version manifest.
 
 import { findCentralDirectory, parseCentralDirectory, localDataOffset, type ZipEntry } from "./zip";
+import { indexedDbCache, type ClassCache } from "./jarCache";
 
 const MANIFEST = "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json";
 
@@ -37,16 +38,17 @@ async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
 
 /**
  * Reads .class entries from a remote jar by range request. The central directory is fetched once
- * (lazily) and cached; each class is fetched + inflated on demand and cached in memory. (Persistent
- * caching across sessions is a later layer.)
+ * (lazily); each class is fetched + inflated on demand, memoised in memory for the session and
+ * persisted to `cache` (IndexedDB by default) so later visits skip the network entirely.
  */
 export class JarSource {
   private directory: Map<string, ZipEntry> | null = null;
-  private readonly cache = new Map<string, Promise<Uint8Array>>();
+  private readonly memory = new Map<string, Promise<Uint8Array>>();
 
   constructor(
     private readonly jarUrl: string,
     private readonly fileSize: number,
+    private readonly cache: ClassCache = indexedDbCache,
   ) {}
 
   private async range(start: number, end: number): Promise<Uint8Array> {
@@ -72,18 +74,23 @@ export class JarSource {
 
   /** The inflated bytes of a class (e.g. "net/minecraft/client/.../ChestModel.class"). */
   async classBytes(path: string): Promise<Uint8Array> {
-    const hit = this.cache.get(path);
+    const hit = this.memory.get(path);
     if (hit) return hit;
+    const key = `${this.jarUrl}::${path}`;
     const load = (async () => {
+      const cached = await this.cache.get(key);
+      if (cached) return cached; // persisted from an earlier visit — no network at all
       this.directory ??= await this.loadDirectory();
       const entry = this.directory.get(path);
       if (!entry) throw new Error(`not found in jar: ${path}`);
       const header = await this.range(entry.localOffset, entry.localOffset + 256);
       const dataStart = localDataOffset(header, entry.localOffset);
       const compressed = await this.range(dataStart, dataStart + entry.compressedSize - 1);
-      return entry.method === 0 ? compressed : inflateRaw(compressed);
+      const bytes = entry.method === 0 ? compressed : await inflateRaw(compressed);
+      void this.cache.set(key, bytes);
+      return bytes;
     })();
-    this.cache.set(path, load);
+    this.memory.set(path, load);
     return load;
   }
 }
