@@ -134,6 +134,10 @@ export class JarSource {
       return bytes;
     })();
     this.memory.set(path, load);
+    // Don't memoise a failure — a transient range drop must not permanently poison this class path.
+    load.catch(() => {
+      if (this.memory.get(path) === load) this.memory.delete(path);
+    });
     return load;
   }
 }
