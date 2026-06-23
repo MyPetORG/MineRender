@@ -389,9 +389,9 @@ export class ModelRender extends Render {
    * placement. Geometry is rebuilt per placement (tile entities are rare); the texture is shared.
    */
   private async buildTileEntity(def: TileEntityDef, placements: Placement[]): Promise<void> {
-    // Prefer geometry + transform extracted at runtime from Mojang's client.jar, so nothing
-    // Mojang-derived ships in the bundle. Fall back to any bundled model if the jar can't be reached
-    // (offline / throttled) or the entity isn't yet supported by the bytecode extractor.
+    // Geometry + transform come from Mojang's client.jar at runtime (def.source), so nothing
+    // Mojang-derived ships in the bundle; only MineRender's own shapes (conduit, end-portal cube) are
+    // bundled (def.model). If the jar can't be reached, a source entity simply isn't drawn.
     let groups = def.model?.groups ?? [];
     let transformOps = def.transform;
     if (def.source) {
@@ -401,11 +401,8 @@ export class ModelRender extends Render {
         groups = runtime.model.groups ?? [];
         transformOps = runtime.transform;
       } catch (err) {
-        if (!def.model) throw err;
-        console.warn(
-          `[MineRender] runtime geometry for ${def.texture} unavailable; using bundled fallback`,
-          err,
-        );
+        console.warn(`[MineRender] runtime geometry for ${def.texture} unavailable`, err);
+        return; // no bundled fallback for Mojang-derived geometry
       }
     }
     const resolved: ResolvedEntityModel = { groups };

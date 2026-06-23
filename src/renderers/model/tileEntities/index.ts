@@ -3,15 +3,6 @@
 // drawn from a bundled entity model. ModelRender dispatches matching blocks here.
 import type { EntityModelJson } from "../../../formats/entity";
 import type { TileEntitySource } from "../../../assets/jarTileEntity";
-import { chestModel } from "./generated/chest";
-import { shulker_boxModel } from "./generated/shulker_box";
-import { bannerModel } from "./generated/banner";
-import { skullModel } from "./generated/skull";
-import { decorated_potModel } from "./generated/decorated_pot";
-import { copper_golem_statueModel } from "./generated/copper_golem_statue";
-import { dragon_headModel } from "./generated/dragon_head";
-import { piglin_headModel } from "./generated/piglin_head";
-import { TRANSFORMS } from "./generated/transforms";
 import { conduitModel } from "./conduit";
 import { cubeModel } from "./cube";
 
@@ -94,24 +85,22 @@ const SHULKER_SOURCE: TileEntitySource = {
 
 const TILE_ENTITIES: Record<string, TileEntityDef> = {
   // Chests share one geometry; only the texture differs.
-  chest: { source: CHEST_SOURCE, model: chestModel, texture: "entity/chest/normal" },
-  trapped_chest: { source: CHEST_SOURCE, model: chestModel, texture: "entity/chest/trapped" },
-  ender_chest: { source: CHEST_SOURCE, model: chestModel, texture: "entity/chest/ender" },
+  chest: { source: CHEST_SOURCE, texture: "entity/chest/normal" },
+  trapped_chest: { source: CHEST_SOURCE, texture: "entity/chest/trapped" },
+  ender_chest: { source: CHEST_SOURCE, texture: "entity/chest/ender" },
+  // Conduit + the end-portal placeholder use MineRender's own geometry, not Mojang's, so they stay bundled.
   conduit: { model: conduitModel, texture: "entity/conduit/base", cutout: true },
   decorated_pot: {
     source: {
       geom: { cls: "renderer/blockentity/DecoratedPotRenderer", method: "createBaseLayer" },
       layers: [{ cls: "renderer/blockentity/DecoratedPotRenderer", method: "createSidesLayer" }],
     },
-    model: decorated_potModel,
     texture: "entity/decorated_pot/decorated_pot_base",
     doubleSide: true,
   },
   shulker_box: {
     source: SHULKER_SOURCE,
-    model: shulker_boxModel,
     texture: "entity/shulker/shulker",
-    transform: TRANSFORMS.shulker_box,
     cutout: true,
   },
 };
@@ -128,31 +117,26 @@ const BANNER_SOURCE: TileEntitySource = {
 for (const [color, hex] of Object.entries(DYE_COLORS)) {
   TILE_ENTITIES[`${color}_banner`] = {
     source: BANNER_SOURCE,
-    model: bannerModel,
     texture: "entity/banner/base",
-    transform: TRANSFORMS.banner,
     tint: hex,
     tintCube: 0,
   };
 }
 
-// Wall banners: same cloth/crossbar as the standing banner (and the same per-colour tint), but the
-// pole is hidden (this.pole.visible = false) and the banner is mounted lower and pushed back against
-// the wall. Hand-authored from BannerRenderer's wall branch (facing rotation excluded):
-//   translate(0.5,-0.1667,0.5) · translate(0,-0.3125,-0.4375) · scale(0.6667,-0.6667,-0.6667)
-// (translations are in block units, ×16 to texels; the two combine to t(8,-7.67,1)).
-const BANNER_WALL_TRANSFORM: TransformOp[] = [
-  ["t", 8, -7.6667, 1],
-  ["s", 0.6666667, -0.6666667, -0.6666667],
-];
+// Wall banners: the same flag + crossbar, but mounted lower and pushed back against the wall with no
+// pole — the standing=false branch of both layer methods produces exactly that geometry (so there is
+// no pole cube to hide). The wall transform delegates to the same modelTransformation.
+const BANNER_WALL_SOURCE: TileEntitySource = {
+  geom: { cls: "model/object/banner/BannerFlagModel", method: "createFlagLayer", args: [0] },
+  layers: [{ cls: "model/object/banner/BannerModel", method: "createBodyLayer", args: [0] }],
+  transform: { cls: "renderer/blockentity/BannerRenderer", method: "modelTransformation" },
+};
 for (const [color, hex] of Object.entries(DYE_COLORS)) {
   TILE_ENTITIES[`${color}_wall_banner`] = {
-    model: bannerModel,
+    source: BANNER_WALL_SOURCE,
     texture: "entity/banner/base",
-    transform: BANNER_WALL_TRANSFORM,
     tint: hex,
     tintCube: 0,
-    skipCubes: [1], // pole (cube 1) hidden on wall banners
   };
 }
 
@@ -167,12 +151,7 @@ const SKULL_TEXTURES: Record<string, string> = {
   player_head: "entity/player/wide/steve",
 };
 for (const [name, texture] of Object.entries(SKULL_TEXTURES)) {
-  const def: TileEntityDef = {
-    source: SKULL_SOURCE,
-    model: skullModel,
-    texture,
-    transform: TRANSFORMS.skull,
-  };
+  const def: TileEntityDef = { source: SKULL_SOURCE, texture };
   TILE_ENTITIES[name] = def;
   TILE_ENTITIES[name.replace("_skull", "_wall_skull").replace("_head", "_wall_head")] = def;
 }
@@ -186,11 +165,7 @@ const COPPER_CHEST_TEXTURES: Record<string, string> = {
   oxidized_copper_chest: "copper_oxidized",
 };
 for (const [name, tex] of Object.entries(COPPER_CHEST_TEXTURES)) {
-  const def: TileEntityDef = {
-    source: CHEST_SOURCE,
-    model: chestModel,
-    texture: `entity/chest/${tex}`,
-  };
+  const def: TileEntityDef = { source: CHEST_SOURCE, texture: `entity/chest/${tex}` };
   TILE_ENTITIES[name] = def;
   TILE_ENTITIES[`waxed_${name}`] = def;
 }
@@ -200,20 +175,13 @@ for (const [name, tex] of Object.entries(COPPER_CHEST_TEXTURES)) {
 for (const color of Object.keys(DYE_COLORS)) {
   TILE_ENTITIES[`${color}_shulker_box`] = {
     source: SHULKER_SOURCE,
-    model: shulker_boxModel,
     texture: `entity/shulker/shulker_${color}`,
-    transform: TRANSFORMS.shulker_box,
     cutout: true,
   };
 }
 
-// Copper golem statues: real geometry, extracted from 26.2 by tools/extract-tile-entities/
-// extract_new_era.py (the statue reuses the live mob's CopperGolemModel.createBodyLayer). Transform
-// from the renderer's Matrix4f translate + the statue model's setupAnim flip (root.zRot = PI).
-const COPPER_GOLEM_STATUE_TRANSFORM: TransformOp[] = [
-  ["t", 8, 0, 8],
-  ["s", -1, -1, 1],
-];
+// Copper golem statues reuse the live mob's CopperGolemModel.createBodyLayer; the transform is the
+// statue renderer's Matrix4f translate + the statue model's setupAnim flip (root.zRot = PI).
 const COPPER_GOLEM_TEXTURES: Record<string, string> = {
   copper_golem_statue: "copper_golem",
   exposed_copper_golem_statue: "copper_golem_exposed",
@@ -233,9 +201,7 @@ const COPPER_GOLEM_SOURCE: TileEntitySource = {
 for (const [name, tex] of Object.entries(COPPER_GOLEM_TEXTURES)) {
   const def: TileEntityDef = {
     source: COPPER_GOLEM_SOURCE,
-    model: copper_golem_statueModel,
     texture: `entity/copper_golem/${tex}`,
-    transform: COPPER_GOLEM_STATUE_TRANSFORM,
     cutout: true, // the mob model uses entityCutout
   };
   TILE_ENTITIES[name] = def;
@@ -248,9 +214,7 @@ const dragonHead: TileEntityDef = {
     geom: { cls: "model/object/skull/DragonHeadModel", method: "createHeadLayer" },
     transform: SKULL_SOURCE.transform, // a skull-type block: same ground transform as skulls
   },
-  model: dragon_headModel,
   texture: "entity/enderdragon/dragon",
-  transform: TRANSFORMS.skull,
   cutout: true,
 };
 TILE_ENTITIES.dragon_head = dragonHead;
@@ -265,9 +229,7 @@ const piglinHead: TileEntityDef = {
     geom: { cls: "model/monster/piglin/AbstractPiglinModel", method: "addHead" },
     transform: SKULL_SOURCE.transform,
   },
-  model: piglin_headModel,
   texture: "entity/piglin/piglin",
-  transform: TRANSFORMS.skull,
 };
 TILE_ENTITIES.piglin_head = piglinHead;
 TILE_ENTITIES.piglin_wall_head = piglinHead;
