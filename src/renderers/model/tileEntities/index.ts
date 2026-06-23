@@ -117,9 +117,17 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
 };
 
 // Banners: one geometry + the white base texture; the cloth (cube 0) is dyed per colour. The pole
-// and crossbar (cubes 1-2) stay neutral.
+// and crossbar (cubes 1-2) stay neutral. Runtime geometry = the flag layer (cube 0) merged with the
+// body layer (pole+bar); both take a standing=true boolean, and the transform comes from the
+// renderer's Transformation (built from static MODEL_TRANSLATION/MODEL_SCALE vectors).
+const BANNER_SOURCE: TileEntitySource = {
+  geom: { cls: "model/object/banner/BannerFlagModel", method: "createFlagLayer", args: [1] },
+  layers: [{ cls: "model/object/banner/BannerModel", method: "createBodyLayer", args: [1] }],
+  transform: { cls: "renderer/blockentity/BannerRenderer", method: "modelTransformation" },
+};
 for (const [color, hex] of Object.entries(DYE_COLORS)) {
   TILE_ENTITIES[`${color}_banner`] = {
+    source: BANNER_SOURCE,
     model: bannerModel,
     texture: "entity/banner/base",
     transform: TRANSFORMS.banner,

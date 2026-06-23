@@ -18,8 +18,8 @@ const CLIENT = "net/minecraft/client/";
 
 /** Where a block entity's geometry + transform live in Mojang's code (names only — no designs). */
 export interface TileEntitySource {
-  /** Layer-builder class + method, e.g. { cls: "model/object/chest/ChestModel", method: "createSingleBodyLayer" }. */
-  geom: { cls: string; method: string };
+  /** Layer-builder class + method (+ optional method args, e.g. a banner's standing/wall boolean). */
+  geom: { cls: string; method: string; args?: number[] };
   /** Renderer Matrix4f transform method, e.g. { cls: "renderer/blockentity/SkullBlockRenderer", method: "createGroundTransformation" }. */
   transform?: { cls: string; method: string };
   /** Model whose setupAnim imposes a root flip (e.g. the copper golem statue). */
@@ -27,7 +27,7 @@ export interface TileEntitySource {
   /** Part names to drop (e.g. the shulker box doesn't render the mob model's "head"). */
   skipParts?: string[];
   /** Extra layer methods whose groups are merged in (e.g. the decorated pot's base + sides layers). */
-  layers?: { cls: string; method: string }[];
+  layers?: { cls: string; method: string; args?: number[] }[];
 }
 
 export interface ResolvedTileEntity {
@@ -43,10 +43,11 @@ export async function resolveTileEntity(
   const geomClass = parseJavaClass(await jar.classBytes(CLIENT + src.geom.cls + ".class"));
   const groups = entityGroupsFromClass(geomClass, src.geom.method, {
     skipParts: src.skipParts,
+    args: src.geom.args,
   }).groups;
   for (const layer of src.layers ?? []) {
     const lc = parseJavaClass(await jar.classBytes(CLIENT + layer.cls + ".class"));
-    groups.push(...entityGroupsFromClass(lc, layer.method).groups);
+    groups.push(...entityGroupsFromClass(lc, layer.method, { args: layer.args }).groups);
   }
 
   let transform: TransformOp[] = [];
