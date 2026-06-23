@@ -251,6 +251,12 @@ TILE_ENTITIES.dragon_wall_head = dragonHead;
 // Piglin head: full geometry from extract_new_era.py — head + the two ears, each a rotated group
 // (PartPose zRot ±π/6, now handled). A skull-type block, so it reuses the skull transform.
 const piglinHead: TileEntityDef = {
+  source: {
+    // The piglin head layer delegates to AbstractPiglinModel.addHead(deformation, mesh); name that
+    // helper directly (its params don't affect the stored geometry). A skull-type ground transform.
+    geom: { cls: "model/monster/piglin/AbstractPiglinModel", method: "addHead" },
+    transform: SKULL_SOURCE.transform,
+  },
   model: piglin_headModel,
   texture: "entity/piglin/piglin",
   transform: TRANSFORMS.skull,
