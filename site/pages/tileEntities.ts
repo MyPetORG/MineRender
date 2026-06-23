@@ -34,11 +34,13 @@ interface Job {
   tile: HTMLElement;
 }
 
-/** A short caption naming the Mojang class the geometry is extracted from (or "bundled" for ours). */
+/** A short caption naming the Mojang class/renderer the geometry is extracted from. */
 function sourceLabel(name: string): { text: string; runtime: boolean } {
-  const cls = getTileEntity(name)?.source?.geom?.cls;
-  if (cls) return { text: `⮡ ${cls.split("/").pop()}`, runtime: true };
-  return { text: "bundled (MineRender)", runtime: false };
+  const geom = getTileEntity(name)?.source?.geom;
+  if (!geom) return { text: "bundled (MineRender)", runtime: false };
+  // Explicit spec names the model class; derived spec names the renderer it's discovered through.
+  const label = "cls" in geom ? geom.cls.split("/").pop() : geom.renderer;
+  return { text: `⮡ ${label}`, runtime: true };
 }
 
 export async function mountTileEntities(container: HTMLElement): Promise<void> {

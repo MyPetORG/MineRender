@@ -58,7 +58,7 @@ const DYE_COLORS: Record<string, number> = {
 // (verified byte-for-byte against the bundled models). Geometry + transform are pulled from Mojang's
 // jar at render time; the bundled model stays only as an offline fallback.
 const CHEST_SOURCE: TileEntitySource = {
-  geom: { cls: "model/object/chest/ChestModel", method: "createSingleBodyLayer" },
+  geom: { renderer: "ChestRenderer", layer: "createSingleBodyLayer" },
 };
 const SKULL_SOURCE: TileEntitySource = {
   geom: { cls: "model/object/skull/SkullModel", method: "createHeadModel" },
@@ -82,15 +82,15 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
   ender_chest: { source: CHEST_SOURCE, texture: "entity/chest/ender" },
   // Conduit: the inactive shell from the renderer, centred in the block (DEFAULT_TRANSFORMATION).
   conduit: {
-    source: { geom: { cls: "renderer/blockentity/ConduitRenderer", method: "createShellLayer" } },
+    source: { geom: { renderer: "ConduitRenderer", layer: "createShellLayer" } },
     texture: "entity/conduit/base",
     transform: [["t", 8, 8, 8]],
     cutout: true,
   },
   decorated_pot: {
     source: {
-      geom: { cls: "renderer/blockentity/DecoratedPotRenderer", method: "createBaseLayer" },
-      layers: [{ cls: "renderer/blockentity/DecoratedPotRenderer", method: "createSidesLayer" }],
+      geom: { renderer: "DecoratedPotRenderer", layer: "createBaseLayer" },
+      layers: [{ renderer: "DecoratedPotRenderer", layer: "createSidesLayer" }],
     },
     texture: "entity/decorated_pot/decorated_pot_base",
     doubleSide: true,
@@ -107,8 +107,8 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
 // body layer (pole+bar); both take a standing=true boolean, and the transform comes from the
 // renderer's Transformation (built from static MODEL_TRANSLATION/MODEL_SCALE vectors).
 const BANNER_SOURCE: TileEntitySource = {
-  geom: { cls: "model/object/banner/BannerFlagModel", method: "createFlagLayer", args: [1] },
-  layers: [{ cls: "model/object/banner/BannerModel", method: "createBodyLayer", args: [1] }],
+  geom: { renderer: "BannerRenderer", layer: "createFlagLayer", args: [1] },
+  layers: [{ renderer: "BannerRenderer", layer: "createBodyLayer", args: [1] }],
   transform: { cls: "renderer/blockentity/BannerRenderer", method: "modelTransformation" },
 };
 for (const [color, hex] of Object.entries(DYE_COLORS)) {
@@ -124,8 +124,8 @@ for (const [color, hex] of Object.entries(DYE_COLORS)) {
 // pole — the standing=false branch of both layer methods produces exactly that geometry (so there is
 // no pole cube to hide). The wall transform delegates to the same modelTransformation.
 const BANNER_WALL_SOURCE: TileEntitySource = {
-  geom: { cls: "model/object/banner/BannerFlagModel", method: "createFlagLayer", args: [0] },
-  layers: [{ cls: "model/object/banner/BannerModel", method: "createBodyLayer", args: [0] }],
+  geom: { renderer: "BannerRenderer", layer: "createFlagLayer", args: [0] },
+  layers: [{ renderer: "BannerRenderer", layer: "createBodyLayer", args: [0] }],
   transform: { cls: "renderer/blockentity/BannerRenderer", method: "modelTransformation" },
 };
 for (const [color, hex] of Object.entries(DYE_COLORS)) {

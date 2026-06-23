@@ -20,10 +20,11 @@ describe("getTileEntity", () => {
     expect(getTileEntity("stone")).toBeUndefined();
   });
 
-  it("sources chest geometry from ChestModel at runtime", () => {
+  it("sources chest geometry from the ChestRenderer (model class derived from the jar)", () => {
+    // Derived spec: the renderer is named, the ChestModel class path is discovered at render time.
     expect(getTileEntity("chest")!.source.geom).toEqual({
-      cls: "model/object/chest/ChestModel",
-      method: "createSingleBodyLayer",
+      renderer: "ChestRenderer",
+      layer: "createSingleBodyLayer",
     });
   });
 
@@ -35,8 +36,12 @@ describe("getTileEntity", () => {
     expect(getTileEntity("black_banner")?.tint).toBe(0x1d1d21);
     expect(getTileEntity("white_banner")?.tint).toBe(0xf9fffe);
     // Flag layer (cube 0) is the geom; the body layer (pole+bar) is merged in. Standing => args [1].
-    expect(red.source?.geom).toMatchObject({ method: "createFlagLayer", args: [1] });
-    expect(red.source?.layers?.[0]).toMatchObject({ method: "createBodyLayer", args: [1] });
+    expect(red.source?.geom).toMatchObject({
+      renderer: "BannerRenderer",
+      layer: "createFlagLayer",
+      args: [1],
+    });
+    expect(red.source?.layers?.[0]).toMatchObject({ layer: "createBodyLayer", args: [1] });
   });
 
   it("registers wall banners as the standing=false variant (no pole, so no skipCubes)", () => {
@@ -44,7 +49,7 @@ describe("getTileEntity", () => {
     expect(w.tint).toBe(0xb02e26);
     expect(w.tintCube).toBe(0);
     expect(w.skipCubes).toBeUndefined();
-    expect(w.source?.geom).toMatchObject({ method: "createFlagLayer", args: [0] });
+    expect(w.source?.geom).toMatchObject({ layer: "createFlagLayer", args: [0] });
     expect(getTileEntity("black_wall_banner")).toBeDefined();
   });
 
@@ -69,8 +74,8 @@ describe("getTileEntity", () => {
   it("sources the decorated pot from its base + sides layers (multi-layer)", () => {
     const def = getTileEntity("decorated_pot")!;
     expect(def.doubleSide).toBe(true);
-    expect(def.source?.geom).toMatchObject({ method: "createBaseLayer" });
-    expect(def.source?.layers?.[0]).toMatchObject({ method: "createSidesLayer" });
+    expect(def.source?.geom).toMatchObject({ layer: "createBaseLayer" });
+    expect(def.source?.layers?.[0]).toMatchObject({ layer: "createSidesLayer" });
   });
 
   it("sources copper golem statues from the mob model + statue setupAnim flip", () => {
@@ -92,7 +97,7 @@ describe("getTileEntity", () => {
 
   it("sources the conduit shell at runtime (no bundled geometry) and drops the shader-void end portal", () => {
     const conduit = getTileEntity("conduit")!;
-    expect(conduit.source.geom).toMatchObject({ method: "createShellLayer" });
+    expect(conduit.source.geom).toMatchObject({ renderer: "ConduitRenderer", layer: "createShellLayer" });
     expect(conduit.transform).toEqual([["t", 8, 8, 8]]); // center-in-block (DEFAULT_TRANSFORMATION)
     // The end portal / gateway are a shader void — not registered (no honest geometry to show).
     expect(getTileEntity("end_portal")).toBeUndefined();
@@ -104,7 +109,7 @@ describe("getTileEntity", () => {
     expect(getTileEntity("oxidized_copper_chest")?.texture).toBe("entity/chest/copper_oxidized");
     expect(getTileEntity("waxed_exposed_copper_chest")?.texture).toBe("entity/chest/copper_exposed");
     expect(getTileEntity("copper_chest")?.source?.geom).toMatchObject({
-      method: "createSingleBodyLayer",
+      layer: "createSingleBodyLayer",
     });
   });
 

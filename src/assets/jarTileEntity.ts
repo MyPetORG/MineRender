@@ -13,13 +13,40 @@ import {
   type TransformOp,
 } from "../formats/jarModel";
 import type { EntityModelJson } from "../formats/entity";
+import { deriveBlockEntities, type DerivedBlockEntities } from "./deriveBlockEntities";
 
 const CLIENT = "net/minecraft/client/";
 
+/**
+ * A geometry layer to extract. Either explicit (the Mojang class + method are named directly) or
+ * DERIVED: name only the renderer + a `layer` selector, and the class + method are discovered from the
+ * jar's registries (deriveBlockEntities) so Mojang's class paths aren't hardcoded.
+ */
+export type GeomSpec =
+  | { cls: string; method: string; args?: number[] }
+  | { renderer: string; layer: string; args?: number[] };
+
+function isDerived(g: GeomSpec): g is { renderer: string; layer: string; args?: number[] } {
+  return "renderer" in g;
+}
+
+/** Resolve a derived spec → its concrete { cls, method } via the jar-derived registry. */
+function pickGeom(
+  derived: DerivedBlockEntities,
+  g: { renderer: string; layer: string; args?: number[] },
+): { cls: string; method: string; args?: number[] } {
+  const methods = derived.rendererGeom.get(g.renderer) ?? [];
+  const hit =
+    methods.find((m) => m.method === g.layer) ??
+    methods.find((m) => m.method.toLowerCase().includes(g.layer.toLowerCase()));
+  if (!hit) throw new Error(`no derived geometry for renderer ${g.renderer} / layer "${g.layer}"`);
+  return { cls: hit.cls, method: hit.method, args: g.args };
+}
+
 /** Where a block entity's geometry + transform live in Mojang's code (names only — no designs). */
 export interface TileEntitySource {
-  /** Layer-builder class + method (+ optional method args, e.g. a banner's standing/wall boolean). */
-  geom: { cls: string; method: string; args?: number[] };
+  /** Layer-builder geometry — explicit (class+method) or derived (renderer+layer); see {@link GeomSpec}. */
+  geom: GeomSpec;
   /** Renderer Matrix4f transform method, e.g. { cls: "renderer/blockentity/SkullBlockRenderer", method: "createGroundTransformation" }. */
   transform?: { cls: string; method: string };
   /** Model whose setupAnim imposes a root flip (e.g. the copper golem statue). */
@@ -27,7 +54,7 @@ export interface TileEntitySource {
   /** Part names to drop (e.g. the shulker box doesn't render the mob model's "head"). */
   skipParts?: string[];
   /** Extra layer methods whose groups are merged in (e.g. the decorated pot's base + sides layers). */
-  layers?: { cls: string; method: string; args?: number[] }[];
+  layers?: GeomSpec[];
 }
 
 export interface ResolvedTileEntity {
@@ -40,14 +67,21 @@ export async function resolveTileEntity(
   src: TileEntitySource,
   jar: JarSource,
 ): Promise<ResolvedTileEntity> {
-  const geomClass = parseJavaClass(await jar.classBytes(CLIENT + src.geom.cls + ".class"));
-  const groups = entityGroupsFromClass(geomClass, src.geom.method, {
+  // Resolve any derived (renderer-based) geometry specs from the jar registries once.
+  const usesDerived = isDerived(src.geom) || (src.layers?.some(isDerived) ?? false);
+  const derived = usesDerived ? await deriveBlockEntities(jar) : null;
+  const concrete = (g: GeomSpec) => (isDerived(g) ? pickGeom(derived!, g) : g);
+
+  const geom = concrete(src.geom);
+  const geomClass = parseJavaClass(await jar.classBytes(CLIENT + geom.cls + ".class"));
+  const groups = entityGroupsFromClass(geomClass, geom.method, {
     skipParts: src.skipParts,
-    args: src.geom.args,
+    args: geom.args,
   }).groups;
   for (const layer of src.layers ?? []) {
-    const lc = parseJavaClass(await jar.classBytes(CLIENT + layer.cls + ".class"));
-    groups.push(...entityGroupsFromClass(lc, layer.method, { args: layer.args }).groups);
+    const l = concrete(layer);
+    const lc = parseJavaClass(await jar.classBytes(CLIENT + l.cls + ".class"));
+    groups.push(...entityGroupsFromClass(lc, l.method, { args: l.args }).groups);
   }
 
   let transform: TransformOp[] = [];
