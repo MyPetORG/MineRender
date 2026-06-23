@@ -43,6 +43,12 @@ function sourceLabel(name: string): { text: string; runtime: boolean } {
   return { text: `⮡ ${label}`, runtime: true };
 }
 
+// Dyeable block entities (banner, dyed shulker box) take colour as a render parameter (26.2 stores it
+// as a data component, not a separate block); show one representative colour so the tile isn't blank.
+function sampleColor(name: string): string | undefined {
+  return getTileEntity(name)?.dye ? "red" : undefined;
+}
+
 export async function mountTileEntities(container: HTMLElement): Promise<void> {
   container.dataset.testid = "example-tile-entities";
   container.style.display = "block"; // override .example's 2-column grid — this page is full-width
@@ -115,7 +121,7 @@ function attachHover(tile: HTMLElement, canvas: HTMLElement, name: string): void
         { pauseHidden: false, controls: { autoRotate: true }, camera: CAMERA },
         host,
       );
-      void live.render([{ model: name }]).catch(() => {});
+      void live.render([{ model: name, color: sampleColor(name) }]).catch(() => {});
     }, 130);
   });
   tile.addEventListener("mouseleave", () => {
@@ -144,7 +150,7 @@ async function runPool(jobs: Job[], onDone: () => void): Promise<void> {
         const job = jobs[cursor++];
         if (!job) break;
         try {
-          await r.render([{ model: job.name }]);
+          await r.render([{ model: job.name, color: sampleColor(job.name) }]);
           const img = document.createElement("img");
           img.src = r.toImage(true); // preserveDrawingBuffer is on; trims transparent margins
           img.alt = job.name;

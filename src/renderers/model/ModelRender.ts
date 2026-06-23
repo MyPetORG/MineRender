@@ -39,7 +39,7 @@ import { makeFrameSequencer } from "./animation";
 import type { WorkerRequest } from "../../workers/protocol";
 import { buildEntityModel } from "../entity/geometry";
 import type { ResolvedEntityModel } from "../../formats/entity";
-import { getTileEntity, type TileEntityDef, type TransformOp } from "./tileEntities";
+import { getTileEntity, dyeTint, type TileEntityDef, type TransformOp } from "./tileEntities";
 import { jarSourceFor, resolveTileEntity } from "../../assets/jarTileEntity";
 import { MC_VERSION } from "../../assets/source";
 
@@ -52,6 +52,11 @@ export interface ModelInput {
   variant?: string;
   /** Apply this named item-display pose from the model's `display` block (e.g. "gui", "ground"). */
   display?: string;
+  /**
+   * Dye colour for a dyeable block entity (e.g. a banner or dyed shulker box). 26.2 stores colour as a
+   * data component, not a separate block, so it's a render parameter here — a DyeColor name like "red".
+   */
+  color?: string;
 }
 
 /** One resolved part to render for a block: a model path + its blockstate rotation. */
@@ -300,7 +305,7 @@ export class ModelRender extends Render {
 
       const tileEntity = getTileEntity(input.model);
       if (input.type === "block" && tileEntity) {
-        await this.buildTileEntity(tileEntity, placements);
+        await this.buildTileEntity(tileEntity, placements, input.color);
         continue;
       }
 
@@ -388,7 +393,16 @@ export class ModelRender extends Render {
    * block-model geometry in vanilla, so we build the entity geometry directly and place one copy per
    * placement. Geometry is rebuilt per placement (tile entities are rare); the texture is shared.
    */
-  private async buildTileEntity(def: TileEntityDef, placements: Placement[]): Promise<void> {
+  private async buildTileEntity(
+    def: TileEntityDef,
+    placements: Placement[],
+    color?: string,
+  ): Promise<void> {
+    // Dyeable entities (banners, dyed shulker box): colour is a render parameter, not a block. Default
+    // "white". "texture" mode appends the colour to the texture path; "tint" mode dyes `tintCube`.
+    const dye = color ?? "white";
+    const texturePath = def.dye === "texture" ? `${def.texture}_${dye}` : def.texture;
+    const effectiveTint = def.dye === "tint" ? dyeTint(dye) : def.tint;
     // Geometry + transform come entirely from Mojang's client.jar at runtime (def.source) — nothing
     // is bundled. If the jar can't be reached, the entity simply isn't drawn.
     let groups: ResolvedEntityModel["groups"] = [];
@@ -405,7 +419,7 @@ export class ModelRender extends Render {
       return;
     }
     const resolved: ResolvedEntityModel = { groups };
-    const image = await loadTextureImage(this.source, def.texture, this.cache);
+    const image = await loadTextureImage(this.source, texturePath, this.cache);
     const texture = createTexture(image);
 
     // The renderer transform (translate/scale/flip from the block-entity renderer's render()) seats
@@ -440,7 +454,7 @@ export class ModelRender extends Render {
           // / leave black gaps when seen from behind.
           mat.side = def.doubleSide ? THREE.DoubleSide : THREE.FrontSide;
           // Per-cube dye tint (e.g. a banner's cloth, leaving the pole/crossbar neutral).
-          if (def.tint !== undefined && cube === def.tintCube) mat.color.setHex(def.tint);
+          if (effectiveTint !== undefined && cube === (def.tintCube ?? 0)) mat.color.setHex(effectiveTint);
           // Hide cubes the renderer doesn't draw for this variant (e.g. a wall banner's pole).
           if (def.skipCubes?.includes(cube)) node.visible = false;
           mat.needsUpdate = true;

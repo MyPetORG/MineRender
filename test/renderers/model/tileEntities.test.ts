@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getTileEntity } from "../../../src/renderers/model/tileEntities";
+import { getTileEntity, dyeTint } from "../../../src/renderers/model/tileEntities";
 
 // The registry maps a block name to WHERE its geometry lives in Mojang's code (a runtime source) plus
 // render config (texture, tint, flags) — it no longer bundles geometry. The bytecode → geometry
@@ -28,29 +28,35 @@ describe("getTileEntity", () => {
     });
   });
 
-  it("dyes each banner's cloth (cube 0) and sources flag+body layers", () => {
-    const red = getTileEntity("red_banner")!;
-    expect(red.texture).toBe("entity/banner/base");
-    expect(red.tint).toBe(0xb02e26);
-    expect(red.tintCube).toBe(0);
-    expect(getTileEntity("black_banner")?.tint).toBe(0x1d1d21);
-    expect(getTileEntity("white_banner")?.tint).toBe(0xf9fffe);
+  it("consolidates banners to one dyeable block (cloth tinted via the colour parameter)", () => {
+    const banner = getTileEntity("banner")!;
+    expect(banner.texture).toBe("entity/banner/base");
+    expect(banner.dye).toBe("tint"); // colour is a render parameter, not 16 separate blocks
+    expect(banner.tintCube).toBe(0);
+    expect(getTileEntity("red_banner")).toBeUndefined(); // the per-colour keys are gone
     // Flag layer (cube 0) is the geom; the body layer (pole+bar) is merged in. Standing => args [1].
-    expect(red.source?.geom).toMatchObject({
+    expect(banner.source?.geom).toMatchObject({
       renderer: "BannerRenderer",
       layer: "createFlagLayer",
       args: [1],
     });
-    expect(red.source?.layers?.[0]).toMatchObject({ layer: "createBodyLayer", args: [1] });
+    expect(banner.source?.layers?.[0]).toMatchObject({ layer: "createBodyLayer", args: [1] });
   });
 
-  it("registers wall banners as the standing=false variant (no pole, so no skipCubes)", () => {
-    const w = getTileEntity("red_wall_banner")!;
-    expect(w.tint).toBe(0xb02e26);
+  it("registers wall_banner as the standing=false variant (no pole, so no skipCubes)", () => {
+    const w = getTileEntity("wall_banner")!;
+    expect(w.dye).toBe("tint");
     expect(w.tintCube).toBe(0);
     expect(w.skipCubes).toBeUndefined();
     expect(w.source?.geom).toMatchObject({ layer: "createFlagLayer", args: [0] });
-    expect(getTileEntity("black_wall_banner")).toBeDefined();
+    expect(getTileEntity("red_wall_banner")).toBeUndefined();
+  });
+
+  it("maps a dye colour name to its tint", () => {
+    expect(dyeTint("red")).toBe(0xb02e26);
+    expect(dyeTint("black")).toBe(0x1d1d21);
+    expect(dyeTint("white")).toBe(0xf9fffe);
+    expect(dyeTint("not-a-colour")).toBe(0xf9fffe); // falls back to white
   });
 
   it("registers mob skulls/heads (floor and wall) from the skull head model", () => {
@@ -113,12 +119,11 @@ describe("getTileEntity", () => {
     });
   });
 
-  it("registers coloured shulker boxes with a per-colour texture", () => {
-    expect(getTileEntity("red_shulker_box")?.texture).toBe("entity/shulker/shulker_red");
-    expect(getTileEntity("light_blue_shulker_box")?.texture).toBe(
-      "entity/shulker/shulker_light_blue",
-    );
+  it("consolidates shulker boxes: plain shulker_box + one dyeable dyed_shulker_box", () => {
     expect(getTileEntity("shulker_box")?.texture).toBe("entity/shulker/shulker");
+    expect(getTileEntity("shulker_box")?.dye).toBeUndefined(); // plain box, no colour
+    expect(getTileEntity("dyed_shulker_box")?.dye).toBe("texture"); // colour appended to the texture
+    expect(getTileEntity("red_shulker_box")).toBeUndefined(); // per-colour keys are gone
     expect(getTileEntity("shulker_box")?.source?.geom).toMatchObject({
       renderer: "ShulkerBoxRenderer",
       layer: "createBoxLayer",

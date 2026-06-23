@@ -28,6 +28,12 @@ export interface TileEntityDef {
   tint?: number;
   /** Index of the cube to apply `tint` to. */
   tintCube?: number;
+  /**
+   * Dyeable block entity: 26.2 stores colour as a data component, not a separate block, so the colour
+   * is a render parameter (ModelInput.color). "tint" multiplies the dye into `tintCube` (banners);
+   * "texture" appends the colour to `texture` (`entity/shulker/shulker` → `…_red`). Default "white".
+   */
+  dye?: "tint" | "texture";
   /** Cube indices the renderer hides for this variant (e.g. a wall banner's pole). */
   skipCubes?: number[];
   /** Render both faces (flat zero-depth parts like the decorated pot's walls). */
@@ -53,6 +59,11 @@ const DYE_COLORS: Record<string, number> = {
   red: 0xb02e26,
   black: 0x1d1d21,
 };
+
+/** The dye tint (DyeColor.textureDiffuseColor) for a colour name; white when unknown. */
+export function dyeTint(color: string): number {
+  return DYE_COLORS[color] ?? DYE_COLORS.white!;
+}
 
 // Runtime-extraction sources for the entities whose geometry the bytecode walker reproduces exactly
 // (verified byte-for-byte against the bundled models). Geometry + transform are pulled from Mojang's
@@ -95,47 +106,37 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
     texture: "entity/decorated_pot/decorated_pot_base",
     doubleSide: true,
   },
-  shulker_box: {
-    source: SHULKER_SOURCE,
-    texture: "entity/shulker/shulker",
-    cutout: true,
-  },
+  // 26.2 has two shulker blocks: the plain shulker_box, and one dyed_shulker_box whose colour is a
+  // data component (a render parameter here) → entity/shulker/shulker_<colour>.
+  shulker_box: { source: SHULKER_SOURCE, texture: "entity/shulker/shulker", cutout: true },
+  dyed_shulker_box: { source: SHULKER_SOURCE, texture: "entity/shulker/shulker", dye: "texture", cutout: true },
 };
 
-// Banners: one geometry + the white base texture; the cloth (cube 0) is dyed per colour. The pole
-// and crossbar (cubes 1-2) stay neutral. Runtime geometry = the flag layer (cube 0) merged with the
-// body layer (pole+bar); both take a standing=true boolean, and the transform comes from the
-// renderer's Transformation (built from static MODEL_TRANSLATION/MODEL_SCALE vectors).
+// Banners: 26.2 has a single `banner` block (+ `wall_banner`); the dye colour is a data component, so
+// it's a render parameter (ModelInput.color) that tints the cloth (cube 0). The pole and crossbar
+// (cubes 1-2) stay neutral. Runtime geometry = the flag layer (cube 0) merged with the body layer
+// (pole+bar); both take a standing=true boolean, and the transform comes from the renderer's
+// Transformation (built from static MODEL_TRANSLATION/MODEL_SCALE vectors).
 const BANNER_SOURCE: TileEntitySource = {
   geom: { renderer: "BannerRenderer", layer: "createFlagLayer", args: [1] },
   layers: [{ renderer: "BannerRenderer", layer: "createBodyLayer", args: [1] }],
   transform: { cls: "renderer/blockentity/BannerRenderer", method: "modelTransformation" },
 };
-for (const [color, hex] of Object.entries(DYE_COLORS)) {
-  TILE_ENTITIES[`${color}_banner`] = {
-    source: BANNER_SOURCE,
-    texture: "entity/banner/base",
-    tint: hex,
-    tintCube: 0,
-  };
-}
+TILE_ENTITIES.banner = { source: BANNER_SOURCE, texture: "entity/banner/base", dye: "tint", tintCube: 0 };
 
-// Wall banners: the same flag + crossbar, but mounted lower and pushed back against the wall with no
-// pole — the standing=false branch of both layer methods produces exactly that geometry (so there is
-// no pole cube to hide). The wall transform delegates to the same modelTransformation.
+// Wall banner: the same flag + crossbar mounted lower against the wall with no pole — the
+// standing=false branch of both layer methods produces exactly that geometry (so no pole cube to hide).
 const BANNER_WALL_SOURCE: TileEntitySource = {
   geom: { renderer: "BannerRenderer", layer: "createFlagLayer", args: [0] },
   layers: [{ renderer: "BannerRenderer", layer: "createBodyLayer", args: [0] }],
   transform: { cls: "renderer/blockentity/BannerRenderer", method: "modelTransformation" },
 };
-for (const [color, hex] of Object.entries(DYE_COLORS)) {
-  TILE_ENTITIES[`${color}_wall_banner`] = {
-    source: BANNER_WALL_SOURCE,
-    texture: "entity/banner/base",
-    tint: hex,
-    tintCube: 0,
-  };
-}
+TILE_ENTITIES.wall_banner = {
+  source: BANNER_WALL_SOURCE,
+  texture: "entity/banner/base",
+  dye: "tint",
+  tintCube: 0,
+};
 
 // Mob skulls/heads: one 8x8x8 head box, the mob's entity texture sampled at the head UV. Wall
 // variants share the same head (only the in-world mount position differs, which a single-block
@@ -167,15 +168,7 @@ for (const [name, tex] of Object.entries(COPPER_CHEST_TEXTURES)) {
   TILE_ENTITIES[`waxed_${name}`] = def;
 }
 
-// Coloured shulker boxes: same geometry/transform as the default, but a dedicated texture per
-// colour (shulker_<color>.png) rather than a tint.
-for (const color of Object.keys(DYE_COLORS)) {
-  TILE_ENTITIES[`${color}_shulker_box`] = {
-    source: SHULKER_SOURCE,
-    texture: `entity/shulker/shulker_${color}`,
-    cutout: true,
-  };
-}
+// (Coloured shulker boxes are the single dyed_shulker_box block above, with the colour as a parameter.)
 
 // Copper golem statues reuse the live mob's CopperGolemModel.createBodyLayer; the transform is the
 // statue renderer's Matrix4f translate + the statue model's setupAnim flip (root.zRot = PI).
