@@ -9,9 +9,10 @@
 //   each renderer                  → its own create*Layer methods + the ModelLayers it bakes
 // The companion prototype (tools/derive-registry) prints the full map; this module exposes it to the
 // tile-entity registry.
-import type { JarSource } from "./jarSource";
-
 const MC = "net/minecraft/";
+
+/** Anything that can read a class's inflated bytes from the jar by path (JarSource satisfies this). */
+export type ClassReader = { classBytes(path: string): Promise<Uint8Array> };
 
 /** A geometry method to extract: the class (jar path, no .class) + the createXxxLayer method name. */
 export interface GeomRef {
@@ -216,10 +217,10 @@ function scan(body: Uint8Array, on: (op: number, dv: DataView, c: number) => voi
   }
 }
 
-const cache = new Map<JarSource, Promise<DerivedBlockEntities>>();
+const cache = new Map<ClassReader, Promise<DerivedBlockEntities>>();
 
 /** Derive the block-entity registry from the jar (cached per JarSource, i.e. per version). */
-export function deriveBlockEntities(jar: JarSource): Promise<DerivedBlockEntities> {
+export function deriveBlockEntities(jar: ClassReader): Promise<DerivedBlockEntities> {
   let hit = cache.get(jar);
   if (!hit) {
     hit = build(jar);
@@ -232,7 +233,7 @@ export function deriveBlockEntities(jar: JarSource): Promise<DerivedBlockEntitie
   return hit;
 }
 
-async function build(jar: JarSource): Promise<DerivedBlockEntities> {
+async function build(jar: ClassReader): Promise<DerivedBlockEntities> {
   const get = async (path: string) => parseClass(await jar.classBytes(MC + path + ".class"));
 
   // type field name → renderer simple-name (resolving each `Renderer::new` invokedynamic)
