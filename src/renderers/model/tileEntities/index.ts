@@ -84,6 +84,13 @@ const SKULL_SOURCE: TileEntitySource = {
     method: "createGroundTransformation",
   },
 };
+// Shulker box: geometry from the mob model's createBodyLayer (base+lid built by its createShellMesh
+// helper), dropping the mob "head"; transform from the box renderer. Matches the bundled geometry.
+const SHULKER_SOURCE: TileEntitySource = {
+  geom: { cls: "model/monster/shulker/ShulkerModel", method: "createBodyLayer" },
+  transform: { cls: "renderer/blockentity/ShulkerBoxRenderer", method: "createModelTransform" },
+  skipParts: ["head"],
+};
 
 const TILE_ENTITIES: Record<string, TileEntityDef> = {
   // Chests share one geometry; only the texture differs.
@@ -97,6 +104,7 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
     doubleSide: true,
   },
   shulker_box: {
+    source: SHULKER_SOURCE,
     model: shulker_boxModel,
     texture: "entity/shulker/shulker",
     transform: TRANSFORMS.shulker_box,
@@ -179,6 +187,7 @@ for (const [name, tex] of Object.entries(COPPER_CHEST_TEXTURES)) {
 // colour (shulker_<color>.png) rather than a tint.
 for (const color of Object.keys(DYE_COLORS)) {
   TILE_ENTITIES[`${color}_shulker_box`] = {
+    source: SHULKER_SOURCE,
     model: shulker_boxModel,
     texture: `entity/shulker/shulker_${color}`,
     transform: TRANSFORMS.shulker_box,

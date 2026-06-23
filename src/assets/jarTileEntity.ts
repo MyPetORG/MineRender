@@ -24,6 +24,8 @@ export interface TileEntitySource {
   transform?: { cls: string; method: string };
   /** Model whose setupAnim imposes a root flip (e.g. the copper golem statue). */
   setupAnim?: { cls: string };
+  /** Part names to drop (e.g. the shulker box doesn't render the mob model's "head"). */
+  skipParts?: string[];
 }
 
 export interface ResolvedTileEntity {
@@ -37,7 +39,9 @@ export async function resolveTileEntity(
   jar: JarSource,
 ): Promise<ResolvedTileEntity> {
   const geomClass = parseJavaClass(await jar.classBytes(CLIENT + src.geom.cls + ".class"));
-  const { groups } = entityGroupsFromClass(geomClass, src.geom.method);
+  const { groups } = entityGroupsFromClass(geomClass, src.geom.method, {
+    skipParts: src.skipParts,
+  });
 
   let transform: TransformOp[] = [];
   if (src.transform) {
