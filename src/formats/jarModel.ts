@@ -284,6 +284,10 @@ export function entityGroupsFromClass(
       if (v && typeof v === "object" && v.ref === "part") locals.set(n, v.part);
       c += OP_LEN[op] ?? 1;
       continue;
+    } else if (op === 0x59) {
+      // dup — duplicate the stack top. Used by the `new X(args)` idiom (e.g. addBox's trailing
+      // `new CubeDeformation(f)`); without it the constructor sequence desyncs the value stack.
+      pushV = stack[stack.length - 1] ?? { ref: "obj" };
     } else if (op === 0xb2) {
       // getstatic — PartPose.ZERO surfaces as a zero pose; other statics are opaque objs
       const name = cls.member(cdv.getUint16(c + 1)).name;
@@ -338,7 +342,9 @@ export function entityGroupsFromClass(
       } else {
         pushV = { ref: "obj" };
       }
-      stack.push(pushV);
+      // A void call (e.g. a constructor `<init>(...)V`) leaves nothing on the stack — the duped
+      // ref is the expression's value. Pushing a phantom result here would desync the stack.
+      if (!desc.endsWith(")V")) stack.push(pushV);
       c += OP_LEN[op] ?? 1;
       continue;
     }

@@ -42,6 +42,20 @@ describe("jarModel — geometry from .class bytecode", () => {
     expect(cls.methodCode("createBodyLayer")).not.toBeNull();
     expect(cls.methodCode("nonexistent")).toBeNull();
   });
+
+  // createBodyLayer builds: addOrReplaceChild("a", create().texOffs(0,0).addBox(1,2,3,4,5,6, new
+  // CD(0.5f)), P.ZERO). The trailing `new CD(0.5f)` is the `new X(args)` idiom (dup + void <init>);
+  // a walker that skips dup or pushes a phantom <init> result desyncs the stack and mis-reads addBox.
+  const DC_CLASS_B64 =
+    "yv66vgAAAEUAOwoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWBwAIAQACTUQKAAcAAwoABwALDAAMAA0BAAdnZXRSb290AQAGKClMUEQ7CAAPAQABYQoAEQASBwATDAAUABUBAAFCAQAGY3JlYXRlAQAFKClMQjsKABEAFwwAGAAZAQAHdGV4T2ZmcwEAByhJSSlMQjsEQEAAAARAgAAABECgAAAEQMAAAAcAHwEAAkNEBD8AAAAKAB4AIgwABQAjAQAEKEYpVgoAEQAlDAAmACcBAAZhZGRCb3gBAA8oRkZGRkZGTENEOylMQjsJACkAKgcAKwwALAAtAQABUAEABFpFUk8BAANMUDsKAC8AMAcAMQwAMgAzAQACUEQBABFhZGRPclJlcGxhY2VDaGlsZAEAHihMamF2YS9sYW5nL1N0cmluZztMQjtMUDspTFBEOwcANQEAAkRDAQAEQ29kZQEAD0xpbmVOdW1iZXJUYWJsZQEAD2NyZWF0ZUJvZHlMYXllcgEAClNvdXJjZUZpbGUBAAdEQy5qYXZhACEANAACAAAAAAACAAEABQAGAAEANgAAAB0AAQABAAAABSq3AAGxAAAAAQA3AAAABgABAAAADAAJADgABgABADYAAABUAAwAAQAAADS7AAdZtwAJSyq2AAoSDrgAEAMDtgAWDA0SGhIbEhwSHbsAHlkSILcAIbYAJLIAKLYALlexAAAAAQA3AAAADgADAAAADgAIAA8AMwAQAAEAOQAAAAIAOg==";
+
+  it("handles addBox with a trailing new CubeDeformation(f) (dup + void <init>)", () => {
+    const cls = parseJavaClass(fromB64(DC_CLASS_B64));
+    const cubes = entityGroupsFromClass(cls, "createBodyLayer").groups.flatMap((g) => g.cubes);
+    expect(cubes).toHaveLength(1);
+    expect(cubes[0]!.origin).toEqual([1, 2, 3]);
+    expect(cubes[0]!.size).toEqual([4, 5, 6]); // depth 6 survives — the stack stayed in sync
+  });
 });
 
 // Synthetic fixture: createTransform = new Mat().translation(0.5,0,0.5).rotate(null).scale(-1,-1,1);
