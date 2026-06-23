@@ -40,6 +40,8 @@ import type { WorkerRequest } from "../../workers/protocol";
 import { buildEntityModel } from "../entity/geometry";
 import type { ResolvedEntityModel } from "../../formats/entity";
 import { getTileEntity, type TileEntityDef } from "./tileEntities";
+import { jarSourceFor, resolveTileEntity } from "../../assets/jarTileEntity";
+import { MC_VERSION } from "../../assets/source";
 
 export interface ModelInput {
   model: string;
@@ -387,7 +389,26 @@ export class ModelRender extends Render {
    * placement. Geometry is rebuilt per placement (tile entities are rare); the texture is shared.
    */
   private async buildTileEntity(def: TileEntityDef, placements: Placement[]): Promise<void> {
-    const resolved: ResolvedEntityModel = { groups: def.model.groups ?? [] };
+    // Prefer geometry + transform extracted at runtime from Mojang's client.jar, so nothing
+    // Mojang-derived ships in the bundle. Fall back to any bundled model if the jar can't be reached
+    // (offline / throttled) or the entity isn't yet supported by the bytecode extractor.
+    let groups = def.model?.groups ?? [];
+    let transformOps = def.transform;
+    if (def.source) {
+      try {
+        const jar = await jarSourceFor(MC_VERSION);
+        const runtime = await resolveTileEntity(def.source, jar);
+        groups = runtime.model.groups ?? [];
+        transformOps = runtime.transform;
+      } catch (err) {
+        if (!def.model) throw err;
+        console.warn(
+          `[MineRender] runtime geometry for ${def.texture} unavailable; using bundled fallback`,
+          err,
+        );
+      }
+    }
+    const resolved: ResolvedEntityModel = { groups };
     const image = await loadTextureImage(this.source, def.texture, this.cache);
     const texture = createTexture(image);
 
@@ -395,9 +416,9 @@ export class ModelRender extends Render {
     // a model authored in centered model space into the 16-unit block cell. Composed in source order
     // (post-multiply, matching Minecraft's PoseStack); translate operands are already in 16-unit space.
     const transform = new THREE.Matrix4();
-    if (def.transform) {
+    if (transformOps) {
       const op = new THREE.Matrix4();
-      for (const t of def.transform) {
+      for (const t of transformOps) {
         if (t[0] === "t") op.makeTranslation(t[1], t[2], t[3]);
         else if (t[0] === "s") op.makeScale(t[1], t[2], t[3]);
         else op.makeRotationY((t[1] * Math.PI) / 180);
@@ -430,7 +451,7 @@ export class ModelRender extends Render {
           cube += 1;
         }
       });
-      if (def.transform) obj.applyMatrix4(transform);
+      if (transformOps) obj.applyMatrix4(transform);
       const wrapper = new THREE.Group();
       wrapper.add(obj);
       const [px, py, pz] = placement.position;

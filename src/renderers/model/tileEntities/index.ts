@@ -2,6 +2,7 @@
 // Registry of block-entity (tile-entity) blocks that have no block-model geometry and are instead
 // drawn from a bundled entity model. ModelRender dispatches matching blocks here.
 import type { EntityModelJson } from "../../../formats/entity";
+import type { TileEntitySource } from "../../../assets/jarTileEntity";
 import { chestModel } from "./generated/chest";
 import { shulker_boxModel } from "./generated/shulker_box";
 import { signModel } from "./generated/sign";
@@ -22,8 +23,14 @@ export type TransformOp =
   | ["ry", number];
 
 export interface TileEntityDef {
-  /** Bundled entity-model geometry (box/UV format, 16 units = 1 block). */
-  model: EntityModelJson;
+  /**
+   * Where this entity's geometry + transform live in Mojang's code (class/method references — facts,
+   * not designs). When set, geometry is extracted from the jar at runtime; `model`/`transform` (if
+   * present) are only a fallback for when the jar is unreachable.
+   */
+  source?: TileEntitySource;
+  /** Bundled entity-model geometry (box/UV format, 16 units = 1 block). Fallback when `source` is set. */
+  model?: EntityModelJson;
   /** Full texture path under `textures/`, e.g. "entity/chest/normal" or "block/oak_sign". */
   texture: string;
   /** Optional Y rotation in degrees applied to the placed model. */
@@ -81,11 +88,25 @@ const SIGN_WOODS = [
   "warped",
 ];
 
+// Runtime-extraction sources for the entities whose geometry the bytecode walker reproduces exactly
+// (verified byte-for-byte against the bundled models). Geometry + transform are pulled from Mojang's
+// jar at render time; the bundled model stays only as an offline fallback.
+const CHEST_SOURCE: TileEntitySource = {
+  geom: { cls: "model/object/chest/ChestModel", method: "createSingleBodyLayer" },
+};
+const SKULL_SOURCE: TileEntitySource = {
+  geom: { cls: "model/object/skull/SkullModel", method: "createHeadModel" },
+  transform: {
+    cls: "renderer/blockentity/SkullBlockRenderer",
+    method: "createGroundTransformation",
+  },
+};
+
 const TILE_ENTITIES: Record<string, TileEntityDef> = {
   // Chests share one geometry; only the texture differs.
-  chest: { model: chestModel, texture: "entity/chest/normal" },
-  trapped_chest: { model: chestModel, texture: "entity/chest/trapped" },
-  ender_chest: { model: chestModel, texture: "entity/chest/ender" },
+  chest: { source: CHEST_SOURCE, model: chestModel, texture: "entity/chest/normal" },
+  trapped_chest: { source: CHEST_SOURCE, model: chestModel, texture: "entity/chest/trapped" },
+  ender_chest: { source: CHEST_SOURCE, model: chestModel, texture: "entity/chest/ender" },
   conduit: { model: conduitModel, texture: "entity/conduit/base", cutout: true },
   decorated_pot: {
     model: decorated_potModel,
@@ -151,7 +172,12 @@ const SKULL_TEXTURES: Record<string, string> = {
   player_head: "entity/player/wide/steve",
 };
 for (const [name, texture] of Object.entries(SKULL_TEXTURES)) {
-  const def: TileEntityDef = { model: skullModel, texture, transform: TRANSFORMS.skull };
+  const def: TileEntityDef = {
+    source: SKULL_SOURCE,
+    model: skullModel,
+    texture,
+    transform: TRANSFORMS.skull,
+  };
   TILE_ENTITIES[name] = def;
   TILE_ENTITIES[name.replace("_skull", "_wall_skull").replace("_head", "_wall_head")] = def;
 }
@@ -165,7 +191,11 @@ const COPPER_CHEST_TEXTURES: Record<string, string> = {
   oxidized_copper_chest: "copper_oxidized",
 };
 for (const [name, tex] of Object.entries(COPPER_CHEST_TEXTURES)) {
-  const def: TileEntityDef = { model: chestModel, texture: `entity/chest/${tex}` };
+  const def: TileEntityDef = {
+    source: CHEST_SOURCE,
+    model: chestModel,
+    texture: `entity/chest/${tex}`,
+  };
   TILE_ENTITIES[name] = def;
   TILE_ENTITIES[`waxed_${name}`] = def;
 }

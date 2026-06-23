@@ -17,8 +17,8 @@ describe("getTileEntity", () => {
 
   it("chest geometry has one group of three cubes", () => {
     const def = getTileEntity("chest")!;
-    expect(def.model.groups).toHaveLength(1);
-    expect(def.model.groups![0]!.cubes).toHaveLength(3);
+    expect(def.model!.groups).toHaveLength(1);
+    expect(def.model!.groups![0]!.cubes).toHaveLength(3);
   });
 
   it("dyes each banner's cloth (cube 0) from the shared base texture", () => {
@@ -31,7 +31,7 @@ describe("getTileEntity", () => {
     expect(getTileEntity("white_banner")?.tint).toBe(0xf9fffe);
     // The flag (cube 0) is repositioned to hang from the crossbar — the renderer's runtime
     // `this.flag.y = -32`, which the builder-only geometry would otherwise miss.
-    expect(getTileEntity("red_banner")?.model.groups![0]!.cubes[0]!.origin[1]).toBe(-32);
+    expect(getTileEntity("red_banner")?.model!.groups![0]!.cubes[0]!.origin[1]).toBe(-32);
   });
 
   it("registers wall banners that reuse the cloth tint but hide the pole", () => {
@@ -47,13 +47,13 @@ describe("getTileEntity", () => {
     expect(getTileEntity("skeleton_wall_skull")?.texture).toBe("entity/skeleton/skeleton");
     expect(getTileEntity("wither_skeleton_skull")?.texture).toBe("entity/skeleton/wither_skeleton");
     expect(getTileEntity("zombie_wall_head")?.texture).toBe("entity/zombie/zombie");
-    expect(getTileEntity("creeper_head")?.model.groups![0]!.cubes).toHaveLength(1);
+    expect(getTileEntity("creeper_head")?.model!.groups![0]!.cubes).toHaveLength(1);
   });
 
   it("uses real geometry for the piglin head, with the ears as rotated groups", () => {
     const def = getTileEntity("piglin_head")!;
     expect(def.texture).toBe("entity/piglin/piglin");
-    const groups = def.model.groups ?? [];
+    const groups = def.model!.groups ?? [];
     const ears = groups.filter((g) => g.rotation?.some((r) => r !== 0));
     expect(ears).toHaveLength(2); // left_ear + right_ear, PartPose zRot ±π/6
     expect(getTileEntity("piglin_wall_head")?.texture).toBe("entity/piglin/piglin");
@@ -62,7 +62,7 @@ describe("getTileEntity", () => {
   it("registers the decorated pot with rotated side groups (rotation support)", () => {
     const def = getTileEntity("decorated_pot")!;
     expect(def.doubleSide).toBe(true);
-    const rotated = (def.model.groups ?? []).filter((g) => g.rotation?.some((r) => r !== 0));
+    const rotated = (def.model!.groups ?? []).filter((g) => g.rotation?.some((r) => r !== 0));
     expect(rotated.length).toBeGreaterThan(0);
   });
 
@@ -70,7 +70,7 @@ describe("getTileEntity", () => {
     const def = getTileEntity("copper_golem_statue")!;
     expect(def.texture).toBe("entity/copper_golem/copper_golem");
     // A humanoid statue: body/head/antenna/arms/legs — many more cubes than the 1-cube placeholder.
-    expect(def.model.groups![0]!.cubes.length).toBeGreaterThan(5);
+    expect(def.model!.groups![0]!.cubes.length).toBeGreaterThan(5);
     expect(def.transform).toBeDefined();
     expect(getTileEntity("waxed_oxidized_copper_golem_statue")?.texture).toBe(
       "entity/copper_golem/copper_golem_oxidized",
@@ -80,7 +80,7 @@ describe("getTileEntity", () => {
   it("uses real extracted geometry for the dragon head (named/inline-UV addBox + scaled)", () => {
     const def = getTileEntity("dragon_head")!;
     expect(def.texture).toBe("entity/enderdragon/dragon");
-    expect(def.model.groups![0]!.cubes.length).toBeGreaterThan(5); // head/lip/scales/nostrils/jaw
+    expect(def.model!.groups![0]!.cubes.length).toBeGreaterThan(5); // head/lip/scales/nostrils/jaw
     expect(getTileEntity("dragon_wall_head")?.texture).toBe("entity/enderdragon/dragon");
   });
 
