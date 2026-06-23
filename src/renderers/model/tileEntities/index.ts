@@ -245,3 +245,8 @@ export function getTileEntity(name: string): TileEntityDef | undefined {
   const bare = colon === -1 ? name : name.slice(colon + 1);
   return TILE_ENTITIES[bare];
 }
+
+/** Every registered tile-entity block name (chests, banners, skulls, shulkers, …), sorted. */
+export function tileEntityNames(): string[] {
+  return Object.keys(TILE_ENTITIES).sort();
+}

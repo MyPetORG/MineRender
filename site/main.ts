@@ -5,6 +5,7 @@ import { mountEntity } from "./pages/entity";
 import { mountGui } from "./pages/gui";
 import { mountCombined } from "./pages/combined";
 import { mountFeatures } from "./pages/features";
+import { mountTileEntities } from "./pages/tileEntities";
 
 const examples: Array<{ id: string; label: string; mount: (el: HTMLElement) => Promise<void> }> = [
   { id: "skin", label: "Skin", mount: mountSkin },
@@ -13,6 +14,7 @@ const examples: Array<{ id: string; label: string; mount: (el: HTMLElement) => P
   { id: "entity", label: "Entity", mount: mountEntity },
   { id: "gui", label: "GUI", mount: mountGui },
   { id: "combined", label: "Combined", mount: mountCombined },
+  { id: "tileEntities", label: "Tile Entities", mount: mountTileEntities },
   { id: "features", label: "Features", mount: mountFeatures },
 ];
 
