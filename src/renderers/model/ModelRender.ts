@@ -39,7 +39,7 @@ import { makeFrameSequencer } from "./animation";
 import type { WorkerRequest } from "../../workers/protocol";
 import { buildEntityModel } from "../entity/geometry";
 import type { ResolvedEntityModel } from "../../formats/entity";
-import { getTileEntity, type TileEntityDef } from "./tileEntities";
+import { getTileEntity, type TileEntityDef, type TransformOp } from "./tileEntities";
 import { jarSourceFor, resolveTileEntity } from "../../assets/jarTileEntity";
 import { MC_VERSION } from "../../assets/source";
 
@@ -389,21 +389,20 @@ export class ModelRender extends Render {
    * placement. Geometry is rebuilt per placement (tile entities are rare); the texture is shared.
    */
   private async buildTileEntity(def: TileEntityDef, placements: Placement[]): Promise<void> {
-    // Geometry + transform come from Mojang's client.jar at runtime (def.source), so nothing
-    // Mojang-derived ships in the bundle; only MineRender's own shapes (conduit, end-portal cube) are
-    // bundled (def.model). If the jar can't be reached, a source entity simply isn't drawn.
-    let groups = def.model?.groups ?? [];
-    let transformOps = def.transform;
-    if (def.source) {
-      try {
-        const jar = await jarSourceFor(MC_VERSION);
-        const runtime = await resolveTileEntity(def.source, jar);
-        groups = runtime.model.groups ?? [];
-        transformOps = runtime.transform;
-      } catch (err) {
-        console.warn(`[MineRender] runtime geometry for ${def.texture} unavailable`, err);
-        return; // no bundled fallback for Mojang-derived geometry
-      }
+    // Geometry + transform come entirely from Mojang's client.jar at runtime (def.source) — nothing
+    // is bundled. If the jar can't be reached, the entity simply isn't drawn.
+    let groups: ResolvedEntityModel["groups"] = [];
+    let transformOps: TransformOp[] | undefined;
+    try {
+      const jar = await jarSourceFor(MC_VERSION);
+      const runtime = await resolveTileEntity(def.source, jar);
+      groups = runtime.model.groups ?? [];
+      // The extracted transform, or the def's generic one (the conduit centering) when the source
+      // exposes no transform method.
+      transformOps = runtime.transform.length ? runtime.transform : def.transform;
+    } catch (err) {
+      console.warn(`[MineRender] runtime geometry for ${def.texture} unavailable`, err);
+      return;
     }
     const resolved: ResolvedEntityModel = { groups };
     const image = await loadTextureImage(this.source, def.texture, this.cache);

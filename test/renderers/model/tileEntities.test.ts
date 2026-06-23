@@ -20,10 +20,8 @@ describe("getTileEntity", () => {
     expect(getTileEntity("stone")).toBeUndefined();
   });
 
-  it("sources chest geometry from ChestModel at runtime, with no bundled model", () => {
-    const def = getTileEntity("chest")!;
-    expect(def.model).toBeUndefined();
-    expect(def.source?.geom).toEqual({
+  it("sources chest geometry from ChestModel at runtime", () => {
+    expect(getTileEntity("chest")!.source.geom).toEqual({
       cls: "model/object/chest/ChestModel",
       method: "createSingleBodyLayer",
     });
@@ -92,12 +90,13 @@ describe("getTileEntity", () => {
     expect(getTileEntity("dragon_wall_head")?.texture).toBe("entity/enderdragon/dragon");
   });
 
-  it("keeps MineRender's own bundled geometry for the conduit + end portal/gateway", () => {
-    // These are not Mojang-derived (hand-authored shell / shader-void placeholder), so they stay bundled.
-    expect(getTileEntity("conduit")?.model).toBeDefined();
-    expect(getTileEntity("conduit")?.source).toBeUndefined();
-    expect(getTileEntity("end_portal")?.texture).toBe("block/black_concrete");
-    expect(getTileEntity("end_gateway")?.model).toBeDefined();
+  it("sources the conduit shell at runtime (no bundled geometry) and drops the shader-void end portal", () => {
+    const conduit = getTileEntity("conduit")!;
+    expect(conduit.source.geom).toMatchObject({ method: "createShellLayer" });
+    expect(conduit.transform).toEqual([["t", 8, 8, 8]]); // center-in-block (DEFAULT_TRANSFORMATION)
+    // The end portal / gateway are a shader void — not registered (no honest geometry to show).
+    expect(getTileEntity("end_portal")).toBeUndefined();
+    expect(getTileEntity("end_gateway")).toBeUndefined();
   });
 
   it("registers copper chests (oxidation states + waxed) on the chest source", () => {

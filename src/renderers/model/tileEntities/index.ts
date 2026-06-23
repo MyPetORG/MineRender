@@ -1,10 +1,8 @@
 // src/renderers/model/tileEntities/index.ts
-// Registry of block-entity (tile-entity) blocks that have no block-model geometry and are instead
-// drawn from a bundled entity model. ModelRender dispatches matching blocks here.
-import type { EntityModelJson } from "../../../formats/entity";
+// Registry of block-entity (tile-entity) blocks that have no block-model geometry. Their geometry +
+// transforms are reconstructed at runtime from Mojang's client.jar bytecode (TileEntityDef.source) —
+// nothing is bundled. ModelRender dispatches matching blocks here.
 import type { TileEntitySource } from "../../../assets/jarTileEntity";
-import { conduitModel } from "./conduit";
-import { cubeModel } from "./cube";
 
 /** One renderer-transform op (translate / scale / Y-rotation), composed in source order. */
 export type TransformOp =
@@ -13,21 +11,15 @@ export type TransformOp =
   | ["ry", number];
 
 export interface TileEntityDef {
-  /**
-   * Where this entity's geometry + transform live in Mojang's code (class/method references — facts,
-   * not designs). When set, geometry is extracted from the jar at runtime; `model`/`transform` (if
-   * present) are only a fallback for when the jar is unreachable.
-   */
-  source?: TileEntitySource;
-  /** Bundled entity-model geometry (box/UV format, 16 units = 1 block). Fallback when `source` is set. */
-  model?: EntityModelJson;
-  /** Full texture path under `textures/`, e.g. "entity/chest/normal" or "block/oak_sign". */
+  /** Where this entity's geometry + transform live in Mojang's code — extracted from the jar at runtime. */
+  source: TileEntitySource;
+  /** Full texture path under `textures/`, e.g. "entity/chest/normal". */
   texture: string;
   /** Optional Y rotation in degrees applied to the placed model. */
   rotateY?: number;
   /**
-   * Renderer transform (translate/scale/flip from the block entity's render()), composed in source
-   * order, that seats a model authored in centered model space into the 16-unit block cell.
+   * A generic transform applied when the source has no extractable transform method — currently only
+   * the conduit's center-in-block (its renderer's DEFAULT_TRANSFORMATION = translate(0.5,0.5,0.5)).
    */
   transform?: TransformOp[];
   /** Keep alpha cutout (alphaTest) for entities with see-through gaps (e.g. the conduit cage). */
@@ -88,8 +80,13 @@ const TILE_ENTITIES: Record<string, TileEntityDef> = {
   chest: { source: CHEST_SOURCE, texture: "entity/chest/normal" },
   trapped_chest: { source: CHEST_SOURCE, texture: "entity/chest/trapped" },
   ender_chest: { source: CHEST_SOURCE, texture: "entity/chest/ender" },
-  // Conduit + the end-portal placeholder use MineRender's own geometry, not Mojang's, so they stay bundled.
-  conduit: { model: conduitModel, texture: "entity/conduit/base", cutout: true },
+  // Conduit: the inactive shell from the renderer, centred in the block (DEFAULT_TRANSFORMATION).
+  conduit: {
+    source: { geom: { cls: "renderer/blockentity/ConduitRenderer", method: "createShellLayer" } },
+    texture: "entity/conduit/base",
+    transform: [["t", 8, 8, 8]],
+    cutout: true,
+  },
   decorated_pot: {
     source: {
       geom: { cls: "renderer/blockentity/DecoratedPotRenderer", method: "createBaseLayer" },
@@ -234,10 +231,8 @@ const piglinHead: TileEntityDef = {
 TILE_ENTITIES.piglin_head = piglinHead;
 TILE_ENTITIES.piglin_wall_head = piglinHead;
 
-// Placeholders (see ./cube): the end portal/gateway read as a dark void (a shader effect, not
-// geometry).
-TILE_ENTITIES.end_portal = { model: cubeModel, texture: "block/black_concrete" };
-TILE_ENTITIES.end_gateway = { model: cubeModel, texture: "block/black_concrete" };
+// The end portal / end gateway are a shader-driven void, not geometry — we don't render them (a
+// bundled placeholder cube would be both bundled geometry and a misrepresentation).
 
 /** Look up a tile-entity definition by block name (with or without a "minecraft:" namespace). */
 export function getTileEntity(name: string): TileEntityDef | undefined {
