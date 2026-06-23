@@ -101,7 +101,26 @@ describe("resolveBlockStateVariant", () => {
     };
     const r = resolveBlockStateVariant(bs, "");
     expect(r?.model).toBe("block/oak_stairs"); // straight + bottom, not inner_left and not top
-    expect(r?.x).toBeUndefined();
+    expect(r?.x).toBe(0); // bottom variant (no x), not the half=top one (x:180)
+  });
+
+  it("turns stairs to face=north when stateless (step toward a front camera), not other blocks", () => {
+    const stairs: BlockStateJson = {
+      variants: {
+        "facing=east,half=bottom,shape=inner_left": { model: "minecraft:block/s_inner" },
+        "facing=east,half=bottom,shape=straight": { model: "minecraft:block/s", y: 0 },
+        "facing=north,half=bottom,shape=straight": { model: "minecraft:block/s", y: 270 },
+      },
+    };
+    expect(resolveBlockStateVariant(stairs, "")?.y).toBe(270); // facing=north straight bottom
+    // A plain directional block (no `shape`) keeps the first-variant fallback — not spun to north.
+    const furnace: BlockStateJson = {
+      variants: {
+        "facing=south": { model: "minecraft:block/furnace_s" },
+        "facing=north": { model: "minecraft:block/furnace_n" },
+      },
+    };
+    expect(resolveBlockStateVariant(furnace, "")?.model).toBe("block/furnace_s");
   });
 
   it("returns null for a multipart blockstate (unsupported)", () => {

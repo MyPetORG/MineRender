@@ -100,6 +100,13 @@ function toResolved(spec: BlockStateModelRef | BlockStateModelRef[]): ResolvedVa
 // Property values a stateless preview prefers when every variant is property-keyed: a straight,
 // right-side-up shape. Without this, stairs default to their first-listed `shape=inner_left` variant.
 const STATELESS_PREFERRED: Record<string, string> = { shape: "straight", half: "bottom" };
+// Stair-like blocks (those with a `shape` property) additionally prefer facing=north, which turns the
+// step to face a front camera (90° CCW from the first-listed facing=east) — the way Minecraft's
+// inventory shows stairs. Scoped to `shape` blocks so it doesn't spin furnaces/dispensers around.
+const STATELESS_PREFERRED_STAIRS: Record<string, string> = {
+  ...STATELESS_PREFERRED,
+  facing: "north",
+};
 
 export function resolveBlockStateVariant(
   bs: BlockStateJson,
@@ -118,12 +125,16 @@ export function resolveBlockStateVariant(
   // a wrong cornered block; a straight, right-side-up step is what a preview should show. A non-empty
   // but unmatched variant still returns null.
   if (variant === "") {
-    let bestSpec = Object.values(bs.variants)[0];
+    const entries = Object.entries(bs.variants);
+    const preferred = entries.some(([k]) => k.includes("shape="))
+      ? STATELESS_PREFERRED_STAIRS
+      : STATELESS_PREFERRED;
+    let bestSpec = entries[0]?.[1];
     let bestScore = -1;
-    for (const [key, spec] of Object.entries(bs.variants)) {
+    for (const [key, spec] of entries) {
       const p = parseProps(key);
       let score = 0;
-      for (const [pk, pv] of Object.entries(STATELESS_PREFERRED)) if (p.get(pk) === pv) score += 1;
+      for (const [pk, pv] of Object.entries(preferred)) if (p.get(pk) === pv) score += 1;
       if (score > bestScore) {
         bestScore = score;
         bestSpec = spec;
