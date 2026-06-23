@@ -68,6 +68,24 @@ describe("jarModel — geometry from .class bytecode", () => {
     expect(cubes[0]!.mirror).toBe(true); // after mirror(true)
     expect(cubes[1]!.mirror).toBeUndefined(); // after mirror(false)
   });
+
+  // createBodyLayer calls a static helper shell()->MeshDefinition that builds "base" (1,2,3), then
+  // adds "head" (7,8,9 @ offset 0,12,0). Like the shulker, whose box drops the mob model's head.
+  const HF_CLASS_B64 =
+    "yv66vgAAAEUAQwoAAgADBwAEDAAFAAYBABBqYXZhL2xhbmcvT2JqZWN0AQAGPGluaXQ+AQADKClWBwAIAQAOTWVzaERlZmluaXRpb24KAAcAAwoABwALDAAMAA0BAAdnZXRSb290AQAGKClMUEQ7CAAPAQAEYmFzZQoAEQASBwATDAAUABUBAAFCAQAGY3JlYXRlAQAFKClMQjsKABEAFwwAGAAZAQAHdGV4T2ZmcwEAByhJSSlMQjsEQEAAAARAgAAABECgAAAEQMAAAAoAEQAfDAAgACEBAAZhZGRCb3gBAAsoRkZGRkZGKUxCOwkAIwAkBwAlDAAmACcBAAFQAQAEWkVSTwEAA0xQOwoAKQAqBwArDAAsAC0BAAJQRAEAEWFkZE9yUmVwbGFjZUNoaWxkAQAeKExqYXZhL2xhbmcvU3RyaW5nO0xCO0xQOylMUEQ7CgAvADAHADEMADIAMwEAAkhGAQAFc2hlbGwBABIoKUxNZXNoRGVmaW5pdGlvbjsIADUBAARoZWFkBEDgAAAEQQAAAARBEAAABEFAAAAKACMAOwwAPAA9AQAGb2Zmc2V0AQAIKEZGRilMUDsBAARDb2RlAQAPTGluZU51bWJlclRhYmxlAQAPY3JlYXRlQm9keUxheWVyAQAKU291cmNlRmlsZQEAB0hGLmphdmEAIQAvAAIAAAAAAAMAAQAFAAYAAQA+AAAAHQABAAEAAAAFKrcAAbEAAAABAD8AAAAGAAEAAAALAAgAMgAzAAEAPgAAAEwACQABAAAALLsAB1m3AAlLKrYAChIOuAAQAwO2ABYMDRIaEhsSHBIdtgAesgAitgAoVyqwAAAAAQA/AAAADgADAAAADQAIAA4AKgAPAAkAQAAGAAEAPgAAAEoACQABAAAAKrgALksqtgAKEjS4ABADA7YAFhI2EjcSOA0NDbYAHgsSOQu4ADq2AChXsQAAAAEAPwAAAA4AAwAAABIABAATACkAFAABAEEAAAACAEI=";
+
+  it("follows a static MeshDefinition helper for its cubes, and honours skipParts", () => {
+    const cls = parseJavaClass(fromB64(HF_CLASS_B64));
+    const all = entityGroupsFromClass(cls, "createBodyLayer").groups.flatMap((g) => g.cubes);
+    expect(all.map((c) => c.origin)).toEqual([
+      [1, 2, 3], // "base", built inside the followed helper
+      [7, 20, 9], // "head", added after (offset 0,12,0)
+    ]);
+    const skipped = entityGroupsFromClass(cls, "createBodyLayer", { skipParts: ["head"] }).groups
+      .flatMap((g) => g.cubes)
+      .map((c) => c.origin);
+    expect(skipped).toEqual([[1, 2, 3]]); // head dropped
+  });
 });
 
 // Synthetic fixture: createTransform = new Mat().translation(0.5,0,0.5).rotate(null).scale(-1,-1,1);

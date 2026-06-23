@@ -235,16 +235,9 @@ const isNum = (v: Val): v is number => typeof v === "number";
 export function entityGroupsFromClass(
   cls: JavaClass,
   method: string,
+  opts?: { skipParts?: string[] },
 ): { groups: EntityGroup[]; size: [number, number] } {
-  const code = cls.methodCode(method);
-  if (!code) throw new Error(`method ${method} not found`);
-  const cdv = new DataView(code.buffer, code.byteOffset, code.byteLength);
-
-  const stack: Val[] = [];
-  const locals = new Map<number, Part>();
-  let tex: [number, number] = [0, 0];
-  let mirror = false; // CubeListBuilder.mirror() state; resets per create(), toggles per .mirror(b)
-  let pending: RawCube[] = [];
+  const skip = new Set(opts?.skipParts ?? []);
   const mainCubes: EntityCube[] = [];
   const groups: EntityGroup[] = [];
 
@@ -262,109 +255,141 @@ export function entityGroupsFromClass(
     }
   };
 
-  let c = 0;
-  while (c < code.length) {
-    const op = code[c]!;
-    let pushV: Val = { ref: "obj" };
-    if (op === 0x0b) pushV = 0;
-    else if (op === 0x0c) pushV = 1;
-    else if (op === 0x0d)
-      pushV = 2; // fconst_0/1/2
-    else if (op >= 0x02 && op <= 0x08)
-      pushV = op - 0x03; // iconst_m1..5
-    else if (op === 0x10)
-      pushV = cdv.getInt8(c + 1); // bipush
-    else if (op === 0x11)
-      pushV = cdv.getInt16(c + 1); // sipush
-    else if (op === 0x12)
-      pushV = cls.ldc(code[c + 1]!) ?? { ref: "obj" }; // ldc
-    else if (op === 0x13)
-      pushV = cls.ldc(cdv.getUint16(c + 1)) ?? { ref: "obj" }; // ldc_w
-    else if (op >= 0x2a && op <= 0x2d)
-      pushV = { ref: "local", n: op - 0x2a }; // aload_0..3
-    else if (op === 0x19)
-      pushV = { ref: "local", n: code[c + 1]! }; // aload
-    else if (op === 0x3a || (op >= 0x4b && op <= 0x4e)) {
-      // astore / astore_0..3 — record a part stored into a local
-      const n = op === 0x3a ? code[c + 1]! : op - 0x4b;
-      const v = stack.pop();
-      if (v && typeof v === "object" && v.ref === "part") locals.set(n, v.part);
-      c += OP_LEN[op] ?? 1;
-      continue;
-    } else if (op === 0x59) {
-      // dup — duplicate the stack top. Used by the `new X(args)` idiom (e.g. addBox's trailing
-      // `new CubeDeformation(f)`); without it the constructor sequence desyncs the value stack.
-      pushV = stack[stack.length - 1] ?? { ref: "obj" };
-    } else if (op === 0xb2) {
-      // getstatic — PartPose.ZERO surfaces as a zero pose; other statics are opaque objs
-      const name = cls.member(cdv.getUint16(c + 1)).name;
-      pushV =
-        name === "ZERO"
-          ? { ref: "pose", pose: { off: [0, 0, 0], rot: [0, 0, 0], scale: 1 } }
-          : { ref: "obj" };
-    } else if (op >= 0xb6 && op <= 0xb9) {
-      const { name, desc } = cls.member(cdv.getUint16(c + 1));
-      const k = argCount(desc) + (op === 0xb8 ? 0 : 1); // + receiver unless invokestatic
-      const args = stack.splice(stack.length - k, k);
-      const recv = op === 0xb8 ? undefined : args.shift();
-      const nums = args.filter(isNum);
-      if (name === "create") {
-        mirror = false; // a fresh CubeListBuilder starts un-mirrored
-        pushV = { ref: "obj" };
-      } else if (name === "texOffs") {
-        tex = [nums[0]!, nums[1]!];
-        pushV = recv ?? { ref: "obj" };
-      } else if (name === "mirror") {
-        // mirror() == mirror(true); mirror(Z) takes a boolean (int 0/1) — reflects subsequent boxes' U
-        mirror = nums.length === 0 ? true : nums[0] === 1;
-        pushV = recv ?? { ref: "obj" };
-      } else if (name === "addBox") {
-        const [x, y, z, w, h, d] = nums;
-        const boxTex: [number, number] = nums.length >= 8 ? [nums[6]!, nums[7]!] : tex;
-        pending.push({ o: [x!, y!, z!], s: [w!, h!, d!], tex: boxTex, mirror });
-        pushV = recv ?? { ref: "obj" };
-      } else if (name === "offset" || name === "offsetAndRotation" || name === "rotation") {
-        const off: [number, number, number] =
-          name === "rotation" ? [0, 0, 0] : [nums[0]!, nums[1]!, nums[2]!];
-        const rb = name === "rotation" ? 0 : 3;
-        const rot: [number, number, number] =
-          name === "offset" ? [0, 0, 0] : [nums[rb]!, nums[rb + 1]!, nums[rb + 2]!];
-        pushV = { ref: "pose", pose: { off, rot, scale: 1 } };
-      } else if (name === "scaled" && recv && typeof recv === "object" && recv.ref === "pose") {
-        pushV = { ref: "pose", pose: { ...recv.pose, scale: nums[0]! } };
-      } else if (name === "getRoot") {
-        pushV = { ref: "part", part: { off: [0, 0, 0], scale: 1 } };
-      } else if (name === "addOrReplaceChild") {
-        const parent: Part =
-          recv && typeof recv === "object" && recv.ref === "local"
-            ? (locals.get(recv.n) ?? { off: [0, 0, 0], scale: 1 })
-            : recv && typeof recv === "object" && recv.ref === "part"
-              ? recv.part
-              : { off: [0, 0, 0], scale: 1 };
-        const pose = (
-          args.find((a) => typeof a === "object" && a.ref === "pose") as { pose: Pose } | undefined
-        )?.pose ?? { off: [0, 0, 0], rot: [0, 0, 0], scale: 1 };
-        const off = parent.off.map((o, i) => o + parent.scale * pose.off[i]!) as [
-          number,
-          number,
-          number,
-        ];
-        const scale = parent.scale * pose.scale;
-        emit(pending, { off, scale }, pose.rot);
-        pending = [];
-        pushV = { ref: "part", part: { off, scale } };
-      } else {
-        pushV = { ref: "obj" };
+  // Walk a method's bytecode, emitting its cubes into the shared accumulators. Recurses into
+  // same-class static helpers that build a MeshDefinition (e.g. ShulkerModel.createShellMesh builds
+  // the base+lid that createBodyLayer then extends with the head).
+  const walk = (methodName: string, seen: Set<string>): void => {
+    const code = cls.methodCode(methodName);
+    if (!code || seen.has(methodName)) return;
+    seen.add(methodName);
+    const cdv = new DataView(code.buffer, code.byteOffset, code.byteLength);
+    const stack: Val[] = [];
+    const locals = new Map<number, Part>();
+    let tex: [number, number] = [0, 0];
+    let mirror = false; // CubeListBuilder.mirror() state; resets per create(), toggles per .mirror(b)
+    let pending: RawCube[] = [];
+
+    let c = 0;
+    while (c < code.length) {
+      const op = code[c]!;
+      let pushV: Val = { ref: "obj" };
+      if (op === 0x0b) pushV = 0;
+      else if (op === 0x0c) pushV = 1;
+      else if (op === 0x0d)
+        pushV = 2; // fconst_0/1/2
+      else if (op >= 0x02 && op <= 0x08)
+        pushV = op - 0x03; // iconst_m1..5
+      else if (op === 0x10)
+        pushV = cdv.getInt8(c + 1); // bipush
+      else if (op === 0x11)
+        pushV = cdv.getInt16(c + 1); // sipush
+      else if (op === 0x12)
+        pushV = cls.ldc(code[c + 1]!) ?? { ref: "obj" }; // ldc
+      else if (op === 0x13)
+        pushV = cls.ldc(cdv.getUint16(c + 1)) ?? { ref: "obj" }; // ldc_w
+      else if (op >= 0x2a && op <= 0x2d)
+        pushV = { ref: "local", n: op - 0x2a }; // aload_0..3
+      else if (op === 0x19)
+        pushV = { ref: "local", n: code[c + 1]! }; // aload
+      else if (op === 0x3a || (op >= 0x4b && op <= 0x4e)) {
+        // astore / astore_0..3 — record a part stored into a local
+        const n = op === 0x3a ? code[c + 1]! : op - 0x4b;
+        const v = stack.pop();
+        if (v && typeof v === "object" && v.ref === "part") locals.set(n, v.part);
+        c += OP_LEN[op] ?? 1;
+        continue;
+      } else if (op === 0x59) {
+        // dup — duplicate the stack top. Used by the `new X(args)` idiom (e.g. addBox's trailing
+        // `new CubeDeformation(f)`); without it the constructor sequence desyncs the value stack.
+        pushV = stack[stack.length - 1] ?? { ref: "obj" };
+      } else if (op === 0xb2) {
+        // getstatic — PartPose.ZERO surfaces as a zero pose; other statics are opaque objs
+        const name = cls.member(cdv.getUint16(c + 1)).name;
+        pushV =
+          name === "ZERO"
+            ? { ref: "pose", pose: { off: [0, 0, 0], rot: [0, 0, 0], scale: 1 } }
+            : { ref: "obj" };
+      } else if (op >= 0xb6 && op <= 0xb9) {
+        const { name, desc } = cls.member(cdv.getUint16(c + 1));
+        // Helper-following: a same-class static that returns a MeshDefinition builds part of the model
+        // (the rest is composed onto it). Walk it for its cubes, leaving a mesh marker behind.
+        if (op === 0xb8 && desc.endsWith("MeshDefinition;") && cls.methodCode(name)) {
+          stack.splice(stack.length - argCount(desc), argCount(desc));
+          walk(name, seen);
+          stack.push({ ref: "obj" });
+          c += OP_LEN[op] ?? 1;
+          continue;
+        }
+        const k = argCount(desc) + (op === 0xb8 ? 0 : 1); // + receiver unless invokestatic
+        const args = stack.splice(stack.length - k, k);
+        const recv = op === 0xb8 ? undefined : args.shift();
+        const nums = args.filter(isNum);
+        if (name === "create") {
+          mirror = false; // a fresh CubeListBuilder starts un-mirrored
+          pushV = { ref: "obj" };
+        } else if (name === "texOffs") {
+          tex = [nums[0]!, nums[1]!];
+          pushV = recv ?? { ref: "obj" };
+        } else if (name === "mirror") {
+          // mirror() == mirror(true); mirror(Z) takes a boolean (int 0/1) — reflects boxes' U
+          mirror = nums.length === 0 ? true : nums[0] === 1;
+          pushV = recv ?? { ref: "obj" };
+        } else if (name === "addBox") {
+          const [x, y, z, w, h, d] = nums;
+          const boxTex: [number, number] = nums.length >= 8 ? [nums[6]!, nums[7]!] : tex;
+          pending.push({ o: [x!, y!, z!], s: [w!, h!, d!], tex: boxTex, mirror });
+          pushV = recv ?? { ref: "obj" };
+        } else if (name === "offset" || name === "offsetAndRotation" || name === "rotation") {
+          const off: [number, number, number] =
+            name === "rotation" ? [0, 0, 0] : [nums[0]!, nums[1]!, nums[2]!];
+          const rb = name === "rotation" ? 0 : 3;
+          const rot: [number, number, number] =
+            name === "offset" ? [0, 0, 0] : [nums[rb]!, nums[rb + 1]!, nums[rb + 2]!];
+          pushV = { ref: "pose", pose: { off, rot, scale: 1 } };
+        } else if (name === "scaled" && recv && typeof recv === "object" && recv.ref === "pose") {
+          pushV = { ref: "pose", pose: { ...recv.pose, scale: nums[0]! } };
+        } else if (name === "getRoot") {
+          pushV = { ref: "part", part: { off: [0, 0, 0], scale: 1 } };
+        } else if (name === "addOrReplaceChild") {
+          const childName = typeof args[0] === "string" ? args[0] : undefined;
+          const parent: Part =
+            recv && typeof recv === "object" && recv.ref === "local"
+              ? (locals.get(recv.n) ?? { off: [0, 0, 0], scale: 1 })
+              : recv && typeof recv === "object" && recv.ref === "part"
+                ? recv.part
+                : { off: [0, 0, 0], scale: 1 };
+          const pose = (
+            args.find((a) => typeof a === "object" && a.ref === "pose") as
+              | { pose: Pose }
+              | undefined
+          )?.pose ?? { off: [0, 0, 0], rot: [0, 0, 0], scale: 1 };
+          const off = parent.off.map((o, i) => o + parent.scale * pose.off[i]!) as [
+            number,
+            number,
+            number,
+          ];
+          const scale = parent.scale * pose.scale;
+          // skipParts (e.g. the shulker box drops the mob model's "head") — keep the part as a
+          // nesting parent for any children, but don't emit its own boxes.
+          if (!(childName && skip.has(childName))) emit(pending, { off, scale }, pose.rot);
+          pending = [];
+          pushV = { ref: "part", part: { off, scale } };
+        } else {
+          pushV = { ref: "obj" };
+        }
+        // A void call (e.g. a constructor `<init>(...)V`) leaves nothing on the stack — the duped
+        // ref is the expression's value. Pushing a phantom result here would desync the stack.
+        if (!desc.endsWith(")V")) stack.push(pushV);
+        c += OP_LEN[op] ?? 1;
+        continue;
       }
-      // A void call (e.g. a constructor `<init>(...)V`) leaves nothing on the stack — the duped
-      // ref is the expression's value. Pushing a phantom result here would desync the stack.
-      if (!desc.endsWith(")V")) stack.push(pushV);
+      stack.push(pushV);
       c += OP_LEN[op] ?? 1;
-      continue;
     }
-    stack.push(pushV);
-    c += OP_LEN[op] ?? 1;
-  }
+  };
+
+  if (!cls.methodCode(method)) throw new Error(`method ${method} not found`);
+  walk(method, new Set());
 
   const groupsOut: EntityGroup[] = [];
   if (mainCubes.length) groupsOut.push({ name: "main", pivot: [0, 0, 0], cubes: mainCubes });
