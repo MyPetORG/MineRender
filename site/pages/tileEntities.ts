@@ -6,7 +6,7 @@
 //
 // A dense grid of live WebGL canvases is impossible (browsers cap ~16 contexts), so a small pool of
 // reused renderers snapshots each entity to a static <img>; hovering a tile mounts a live render.
-import { ModelRender, getTileEntity, tileEntityNames } from "minerender/model";
+import { ModelRender, getTileEntity, loadTileEntities } from "minerender/model";
 
 const CAMERA = { x: 22, y: 18, z: 28, target: [8, 8, 8] as [number, number, number] };
 const POOL = 4;
@@ -77,7 +77,8 @@ export async function mountTileEntities(container: HTMLElement): Promise<void> {
   grid.className = "te-grid";
   container.appendChild(grid);
 
-  const names = tileEntityNames();
+  // The block list is derived from Mojang's jar at runtime — fetch + build it before rendering the grid.
+  const names = await loadTileEntities();
   const doneEl = bar.querySelector("#te-done")!;
   bar.querySelector("#te-total")!.textContent = String(names.length);
 

@@ -1,8 +1,11 @@
 // src/renderers/model/tileEntities/index.ts
-// Registry of block-entity (tile-entity) blocks that have no block-model geometry. Their geometry +
-// transforms are reconstructed at runtime from Mojang's client.jar bytecode (TileEntityDef.source) —
-// nothing is bundled. ModelRender dispatches matching blocks here.
-import type { TileEntitySource } from "../../../assets/jarTileEntity";
+// Registry of block-entity (tile-entity) blocks that have no block-model geometry. The block LIST is
+// DERIVED from the jar (deriveBlockEntities → block → renderer); each block's geometry + transform are
+// reconstructed at runtime from Mojang's bytecode (TileEntitySource), and a small per-RENDERER config
+// supplies the texture/flags the jar can't hand us (the "texture wall"). Nothing geometry is bundled.
+import { jarSourceFor, type TileEntitySource } from "../../../assets/jarTileEntity";
+import { deriveBlockEntities, type DerivedBlockEntities } from "../../../assets/deriveBlockEntities";
+import { MC_VERSION } from "../../../assets/source";
 
 /** One renderer-transform op (translate / scale / Y-rotation), composed in source order. */
 export type TransformOp =
@@ -20,10 +23,7 @@ export interface TileEntityDef {
   texture?: string;
   /** Optional Y rotation in degrees applied to the placed model. */
   rotateY?: number;
-  /**
-   * A generic transform applied when the source has no extractable transform method — currently only
-   * the conduit's center-in-block (its renderer's DEFAULT_TRANSFORMATION = translate(0.5,0.5,0.5)).
-   */
+  /** A generic transform applied when the source has no extractable transform method (conduit centering). */
   transform?: TransformOp[];
   /** Keep alpha cutout (alphaTest) for entities with see-through gaps (e.g. the conduit cage). */
   cutout?: boolean;
@@ -43,7 +43,7 @@ export interface TileEntityDef {
   doubleSide?: boolean;
 }
 
-// Minecraft dye colors (DyeColor textureDiffuseColor), used to tint banners/beds/etc.
+// Minecraft dye colors (DyeColor textureDiffuseColor), used to tint banners.
 const DYE_COLORS: Record<string, number> = {
   white: 0xf9fffe,
   orange: 0xf9801d,
@@ -68,131 +68,28 @@ export function dyeTint(color: string): number {
   return DYE_COLORS[color] ?? DYE_COLORS.white!;
 }
 
-// Runtime-extraction sources for the entities whose geometry the bytecode walker reproduces exactly
-// (verified byte-for-byte against the bundled models). Geometry + transform are pulled from Mojang's
-// jar at render time; the bundled model stays only as an offline fallback.
+// ---- runtime-extraction sources (geometry method + transform method; geometry VALUES from bytecode) --
 const CHEST_SOURCE: TileEntitySource = {
   geom: { renderer: "ChestRenderer", layer: "createSingleBodyLayer" },
 };
 const SKULL_SOURCE: TileEntitySource = {
   geom: { cls: "model/object/skull/SkullModel", method: "createHeadModel" },
-  transform: {
-    cls: "renderer/blockentity/SkullBlockRenderer",
-    method: "createGroundTransformation",
-  },
+  transform: { cls: "renderer/blockentity/SkullBlockRenderer", method: "createGroundTransformation" },
 };
-// Shulker box: the box-specific layer (base + lid, no mob head) — derived from the box renderer, which
-// the derivation resolves to ShulkerModel.createBoxLayer (cleaner than the mob createBodyLayer + a
-// manual head-skip). Transform from the box renderer.
 const SHULKER_SOURCE: TileEntitySource = {
   geom: { renderer: "ShulkerBoxRenderer", layer: "createBoxLayer" },
   transform: { cls: "renderer/blockentity/ShulkerBoxRenderer", method: "createModelTransform" },
 };
-
-const TILE_ENTITIES: Record<string, TileEntityDef> = {
-  // Chests share one geometry; only the texture differs.
-  chest: { source: CHEST_SOURCE, texture: "entity/chest/normal" },
-  trapped_chest: { source: CHEST_SOURCE, texture: "entity/chest/trapped" },
-  ender_chest: { source: CHEST_SOURCE, texture: "entity/chest/ender" },
-  // Conduit: the inactive shell from the renderer, centred in the block (DEFAULT_TRANSFORMATION). The
-  // texture stays explicit — ConduitRenderer references several sprites (shell/eye/wind/cage), so it has
-  // no single auto-derivable texture.
-  conduit: {
-    source: { geom: { renderer: "ConduitRenderer", layer: "createShellLayer" } },
-    texture: "entity/conduit/base",
-    transform: [["t", 8, 8, 8]],
-    cutout: true,
-  },
-  decorated_pot: {
-    source: {
-      geom: { renderer: "DecoratedPotRenderer", layer: "createBaseLayer" },
-      layers: [{ renderer: "DecoratedPotRenderer", layer: "createSidesLayer" }],
-    },
-    texture: "entity/decorated_pot/decorated_pot_base",
-    doubleSide: true,
-  },
-  // 26.2 has two shulker blocks: the plain shulker_box, and one dyed_shulker_box whose colour is a
-  // data component (a render parameter here) → entity/shulker/shulker_<colour>.
-  shulker_box: { source: SHULKER_SOURCE, texture: "entity/shulker/shulker", cutout: true },
-  dyed_shulker_box: { source: SHULKER_SOURCE, texture: "entity/shulker/shulker", dye: "texture", cutout: true },
-  // Auto-derived from the jar: a single block-entity texture (via SpriteMapper.defaultNamespaceApply) +
-  // derived geometry, texture OMITTED (taken from the renderer), centred in the block. The enchanting
-  // table is its floating book; it reads well centred. (The bell also derives cleanly but its scale is
-  // inline in submit() — not a derivable transform method — so it renders oversized; left out.)
-  enchanting_table: {
-    source: { geom: { renderer: "EnchantTableRenderer", layer: "createBodyLayer" } },
-    transform: [["t", 8, 8, 8]],
-  },
-};
-
-// Banners: 26.2 has a single `banner` block (+ `wall_banner`); the dye colour is a data component, so
-// it's a render parameter (ModelInput.color) that tints the cloth (cube 0). The pole and crossbar
-// (cubes 1-2) stay neutral. Runtime geometry = the flag layer (cube 0) merged with the body layer
-// (pole+bar); both take a standing=true boolean, and the transform comes from the renderer's
-// Transformation (built from static MODEL_TRANSLATION/MODEL_SCALE vectors).
 const BANNER_SOURCE: TileEntitySource = {
   geom: { renderer: "BannerRenderer", layer: "createFlagLayer", args: [1] },
   layers: [{ renderer: "BannerRenderer", layer: "createBodyLayer", args: [1] }],
   transform: { cls: "renderer/blockentity/BannerRenderer", method: "modelTransformation" },
 };
-TILE_ENTITIES.banner = { source: BANNER_SOURCE, texture: "entity/banner/base", dye: "tint", tintCube: 0 };
-
-// Wall banner: the same flag + crossbar mounted lower against the wall with no pole — the
-// standing=false branch of both layer methods produces exactly that geometry (so no pole cube to hide).
 const BANNER_WALL_SOURCE: TileEntitySource = {
   geom: { renderer: "BannerRenderer", layer: "createFlagLayer", args: [0] },
   layers: [{ renderer: "BannerRenderer", layer: "createBodyLayer", args: [0] }],
   transform: { cls: "renderer/blockentity/BannerRenderer", method: "modelTransformation" },
 };
-TILE_ENTITIES.wall_banner = {
-  source: BANNER_WALL_SOURCE,
-  texture: "entity/banner/base",
-  dye: "tint",
-  tintCube: 0,
-};
-
-// Mob skulls/heads: one 8x8x8 head box, the mob's entity texture sampled at the head UV. Wall
-// variants share the same head (only the in-world mount position differs, which a single-block
-// preview doesn't show). Dragon/piglin use bespoke models and are not covered here.
-const SKULL_TEXTURES: Record<string, string> = {
-  skeleton_skull: "entity/skeleton/skeleton",
-  wither_skeleton_skull: "entity/skeleton/wither_skeleton",
-  zombie_head: "entity/zombie/zombie",
-  creeper_head: "entity/creeper/creeper",
-  player_head: "entity/player/wide/steve",
-};
-for (const [name, texture] of Object.entries(SKULL_TEXTURES)) {
-  const def: TileEntityDef = { source: SKULL_SOURCE, texture };
-  TILE_ENTITIES[name] = def;
-  TILE_ENTITIES[name.replace("_skull", "_wall_skull").replace("_head", "_wall_head")] = def;
-}
-
-// Copper chests: the single-chest geometry with a per-oxidation texture (entity/chest/copper*).
-// Waxing changes nothing visually, so each waxed_* variant reuses its unwaxed texture.
-const COPPER_CHEST_TEXTURES: Record<string, string> = {
-  copper_chest: "copper",
-  exposed_copper_chest: "copper_exposed",
-  weathered_copper_chest: "copper_weathered",
-  oxidized_copper_chest: "copper_oxidized",
-};
-for (const [name, tex] of Object.entries(COPPER_CHEST_TEXTURES)) {
-  const def: TileEntityDef = { source: CHEST_SOURCE, texture: `entity/chest/${tex}` };
-  TILE_ENTITIES[name] = def;
-  TILE_ENTITIES[`waxed_${name}`] = def;
-}
-
-// (Coloured shulker boxes are the single dyed_shulker_box block above, with the colour as a parameter.)
-
-// Copper golem statues reuse the live mob's CopperGolemModel.createBodyLayer; the transform is the
-// statue renderer's Matrix4f translate + the statue model's setupAnim flip (root.zRot = PI).
-const COPPER_GOLEM_TEXTURES: Record<string, string> = {
-  copper_golem_statue: "copper_golem",
-  exposed_copper_golem_statue: "copper_golem_exposed",
-  weathered_copper_golem_statue: "copper_golem_weathered",
-  oxidized_copper_golem_statue: "copper_golem_oxidized",
-};
-// Runtime source: geometry from the mob model + transform from the statue renderer's Matrix4f and the
-// statue model's setupAnim flip. Verified to reproduce the bundled geometry + transform exactly.
 const COPPER_GOLEM_SOURCE: TileEntitySource = {
   geom: { renderer: "CopperGolemStatueBlockRenderer", layer: "createBodyLayer" },
   transform: {
@@ -201,55 +98,146 @@ const COPPER_GOLEM_SOURCE: TileEntitySource = {
   },
   setupAnim: { cls: "model/object/statue/CopperGolemStatueModel" },
 };
-for (const [name, tex] of Object.entries(COPPER_GOLEM_TEXTURES)) {
-  const def: TileEntityDef = {
-    source: COPPER_GOLEM_SOURCE,
-    texture: `entity/copper_golem/${tex}`,
-    cutout: true, // the mob model uses entityCutout
-  };
-  TILE_ENTITIES[name] = def;
-  TILE_ENTITIES[`waxed_${name}`] = def;
+const DECORATED_POT_SOURCE: TileEntitySource = {
+  geom: { renderer: "DecoratedPotRenderer", layer: "createBaseLayer" },
+  layers: [{ renderer: "DecoratedPotRenderer", layer: "createSidesLayer" }],
+};
+const CONDUIT_SOURCE: TileEntitySource = {
+  geom: { renderer: "ConduitRenderer", layer: "createShellLayer" },
+};
+const ENCHANT_SOURCE: TileEntitySource = {
+  geom: { renderer: "EnchantTableRenderer", layer: "createBodyLayer" },
+};
+// Dragon head: the one skull-type SkullBlockRenderer bakes via a direct ModelLayer (so it derives);
+// the other skull models come from a type-map the derivation can't follow.
+const DRAGON_HEAD_SOURCE: TileEntitySource = {
+  geom: { renderer: "SkullBlockRenderer", layer: "createHeadLayer" },
+  transform: SKULL_SOURCE.transform,
+};
+// Piglin head: layer delegates to AbstractPiglinModel.addHead (a cross-class helper named directly).
+const PIGLIN_HEAD_SOURCE: TileEntitySource = {
+  geom: { cls: "model/monster/piglin/AbstractPiglinModel", method: "addHead" },
+  transform: SKULL_SOURCE.transform,
+};
+
+// ---- per-block texture rules (the "texture wall": convention where possible, specials by name) -------
+function chestTexture(block: string): string {
+  if (block === "chest") return "entity/chest/normal";
+  if (block === "trapped_chest") return "entity/chest/trapped";
+  if (block === "ender_chest") return "entity/chest/ender";
+  // copper chests: optional waxed_ + optional {oxidation}_ + copper_chest → entity/chest/copper[_ox].
+  const ox = block.replace(/^waxed_/, "").match(/^(exposed|weathered|oxidized)_copper_chest$/);
+  return ox ? `entity/chest/copper_${ox[1]}` : "entity/chest/copper";
 }
-// Dragon head: real geometry from extract_new_era.py (DragonHeadModel.createHeadLayer, named/inline-UV
-// addBox + a baked .scaled(0.75) head). A skull-type block, so it reuses the skull transform.
-const dragonHead: TileEntityDef = {
-  source: {
-    // The dragon head is the one skull-type the SkullBlockRenderer bakes via a direct ModelLayer, so
-    // the derivation finds it (the other skull models come from a type-map it can't follow).
-    geom: { renderer: "SkullBlockRenderer", layer: "createHeadLayer" },
-    transform: SKULL_SOURCE.transform, // a skull-type block: same ground transform as skulls
-  },
-  texture: "entity/enderdragon/dragon",
-  cutout: true,
+function copperGolemTexture(block: string): string {
+  const ox = block.replace(/^waxed_/, "").match(/^(exposed|weathered|oxidized)_copper_golem_statue$/);
+  return ox ? `entity/copper_golem/copper_golem_${ox[1]}` : "entity/copper_golem/copper_golem";
+}
+// Mob skull/head → its entity texture. Most follow the mob name; a few are special.
+const SKULL_MOB_TEXTURE: Record<string, string> = {
+  skeleton: "entity/skeleton/skeleton",
+  wither_skeleton: "entity/skeleton/wither_skeleton",
+  zombie: "entity/zombie/zombie",
+  creeper: "entity/creeper/creeper",
+  player: "entity/player/wide/steve",
 };
-TILE_ENTITIES.dragon_head = dragonHead;
-TILE_ENTITIES.dragon_wall_head = dragonHead;
+function skullDef(block: string): TileEntityDef {
+  if (block.startsWith("dragon_"))
+    return { source: DRAGON_HEAD_SOURCE, texture: "entity/enderdragon/dragon", cutout: true };
+  if (block.startsWith("piglin_"))
+    return { source: PIGLIN_HEAD_SOURCE, texture: "entity/piglin/piglin" };
+  const mob = block.replace("_wall", "").replace(/_skull$|_head$/, "");
+  return { source: SKULL_SOURCE, texture: SKULL_MOB_TEXTURE[mob] ?? `entity/${mob}/${mob}` };
+}
 
-// Piglin head: full geometry from extract_new_era.py — head + the two ears, each a rotated group
-// (PartPose zRot ±π/6, now handled). A skull-type block, so it reuses the skull transform.
-const piglinHead: TileEntityDef = {
-  source: {
-    // The piglin head layer delegates to AbstractPiglinModel.addHead(deformation, mesh); name that
-    // helper directly (its params don't affect the stored geometry). A skull-type ground transform.
-    geom: { cls: "model/monster/piglin/AbstractPiglinModel", method: "addHead" },
-    transform: SKULL_SOURCE.transform,
-  },
-  texture: "entity/piglin/piglin",
+// ---- per-RENDERER config: renderer simple-name → how to build a def for one of its blocks ------------
+// A renderer absent here is intentionally not rendered (signs/shelves are block-models; beacon/campfire/
+// vault/etc. are shaders/animations/state-driven with no auto-derivable texture; bell needs an inline
+// submit() transform). So the rendered block set = jar blocks whose renderer appears below.
+const RENDERER_CONFIG: Record<string, (block: string) => TileEntityDef> = {
+  ChestRenderer: (b) => ({ source: CHEST_SOURCE, texture: chestTexture(b) }),
+  ShulkerBoxRenderer: (b) =>
+    b === "dyed_shulker_box"
+      ? { source: SHULKER_SOURCE, texture: "entity/shulker/shulker", dye: "texture", cutout: true }
+      : { source: SHULKER_SOURCE, texture: "entity/shulker/shulker", cutout: true },
+  BannerRenderer: (b) => ({
+    source: b.startsWith("wall_") ? BANNER_WALL_SOURCE : BANNER_SOURCE,
+    texture: "entity/banner/base",
+    dye: "tint",
+    tintCube: 0,
+  }),
+  SkullBlockRenderer: skullDef,
+  CopperGolemStatueBlockRenderer: (b) => ({
+    source: COPPER_GOLEM_SOURCE,
+    texture: copperGolemTexture(b),
+    cutout: true,
+  }),
+  DecoratedPotRenderer: () => ({
+    source: DECORATED_POT_SOURCE,
+    texture: "entity/decorated_pot/decorated_pot_base",
+    doubleSide: true,
+  }),
+  ConduitRenderer: () => ({
+    source: CONDUIT_SOURCE,
+    texture: "entity/conduit/base", // multi-sprite renderer → no single auto-derivable texture
+    transform: [["t", 8, 8, 8]],
+    cutout: true,
+  }),
+  // Geometry + texture both derived from the jar (texture omitted → taken from the renderer).
+  EnchantTableRenderer: () => ({ source: ENCHANT_SOURCE, transform: [["t", 8, 8, 8]] }),
 };
-TILE_ENTITIES.piglin_head = piglinHead;
-TILE_ENTITIES.piglin_wall_head = piglinHead;
 
-// The end portal / end gateway are a shader-driven void, not geometry — we don't render them (a
-// bundled placeholder cube would be both bundled geometry and a misrepresentation).
+/**
+ * Build the tile-entity registry from the jar-derived block→renderer map: every block whose renderer
+ * has config above becomes a def. Pure + synchronous (the jar work is done by deriveBlockEntities).
+ */
+export function tileEntitiesFrom(derived: DerivedBlockEntities): Map<string, TileEntityDef> {
+  const map = new Map<string, TileEntityDef>();
+  const add = (block: string, renderer: string | undefined) => {
+    const cfg = renderer ? RENDERER_CONFIG[renderer] : undefined;
+    if (cfg) map.set(block, cfg(block));
+  };
+  for (const [block, renderer] of derived.blockToRenderer) add(block, renderer);
+  // The derivation doesn't expand WeatheringCopperCollection, so add the copper chest/golem oxidation +
+  // waxed variants (the fixed Minecraft oxidation levels) under the same renderer.
+  for (const base of ["copper_chest", "copper_golem_statue"]) {
+    const renderer = derived.blockToRenderer.get(base);
+    for (const ox of ["", "exposed_", "weathered_", "oxidized_"]) {
+      add(`${ox}${base}`, renderer);
+      add(`waxed_${ox}${base}`, renderer);
+    }
+  }
+  return map;
+}
+
+// The live registry, built once from the jar. Empty until ensureTileEntities runs.
+let registry = new Map<string, TileEntityDef>();
+let built = false;
+
+/** Build the registry from the jar-derived data (idempotent — only the first call does work). */
+export function ensureTileEntities(derived: DerivedBlockEntities): void {
+  if (built) return;
+  registry = tileEntitiesFrom(derived);
+  built = true;
+}
 
 /** Look up a tile-entity definition by block name (with or without a "minecraft:" namespace). */
 export function getTileEntity(name: string): TileEntityDef | undefined {
   const colon = name.indexOf(":");
-  const bare = colon === -1 ? name : name.slice(colon + 1);
-  return TILE_ENTITIES[bare];
+  return registry.get(colon === -1 ? name : name.slice(colon + 1));
 }
 
-/** Every registered tile-entity block name (chests, banners, skulls, shulkers, …), sorted. */
+/** Every registered tile-entity block name (empty until {@link ensureTileEntities} has run), sorted. */
 export function tileEntityNames(): string[] {
-  return Object.keys(TILE_ENTITIES).sort();
+  return [...registry.keys()].sort();
+}
+
+/**
+ * Fetch the jar's block-entity registry and build the tile-entity list (idempotent). Call this before
+ * using {@link tileEntityNames}/{@link getTileEntity} outside of a render (e.g. to populate a UI list);
+ * ModelRender does it automatically before dispatch. Returns the derived names.
+ */
+export async function loadTileEntities(): Promise<string[]> {
+  ensureTileEntities(await deriveBlockEntities(await jarSourceFor(MC_VERSION)));
+  return tileEntityNames();
 }

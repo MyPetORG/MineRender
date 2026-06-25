@@ -4,5 +4,5 @@ export type { ModelRenderOptions, ModelInput } from "./ModelRender";
 export { buildModelGroup, buildElementMesh, isPlaceholderMaterial } from "./geometry";
 export { buildInstancedMesh, modelCacheKey, ModelInstanceCache } from "./instanceCache";
 export type { Placement } from "./instanceCache";
-export { getTileEntity, tileEntityNames } from "./tileEntities";
+export { getTileEntity, tileEntityNames, loadTileEntities } from "./tileEntities";
 export type { TileEntityDef } from "./tileEntities";

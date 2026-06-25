@@ -39,8 +39,15 @@ import { makeFrameSequencer } from "./animation";
 import type { WorkerRequest } from "../../workers/protocol";
 import { buildEntityModel } from "../entity/geometry";
 import type { ResolvedEntityModel } from "../../formats/entity";
-import { getTileEntity, dyeTint, type TileEntityDef, type TransformOp } from "./tileEntities";
+import {
+  getTileEntity,
+  ensureTileEntities,
+  dyeTint,
+  type TileEntityDef,
+  type TransformOp,
+} from "./tileEntities";
 import { jarSourceFor, resolveTileEntity } from "../../assets/jarTileEntity";
+import { deriveBlockEntities } from "../../assets/deriveBlockEntities";
 import { MC_VERSION } from "../../assets/source";
 
 export interface ModelInput {
@@ -297,6 +304,17 @@ export class ModelRender extends Render {
         scale: input.scale,
       });
       groups.set(key, entry);
+    }
+
+    // The tile-entity registry's block list is derived from the jar — build it once before dispatch so
+    // getTileEntity() can recognise block entities. If the jar is unreachable, the registry stays empty
+    // and blocks fall through to the normal block-model path.
+    if (groups.size > 0) {
+      try {
+        ensureTileEntities(await deriveBlockEntities(await jarSourceFor(MC_VERSION)));
+      } catch {
+        /* no tile entities recognised this run */
+      }
     }
 
     for (const [key, { input, placements }] of groups) {
