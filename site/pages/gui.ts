@@ -57,7 +57,10 @@ export async function mountGui(container: HTMLElement): Promise<void> {
   blockCanvas.style.cssText = "width:96px;height:96px";
   blockSection.appendChild(blockCanvas);
   // Append as a sibling of container, not inside it, to keep testids non-overlapping.
-  (container.parentElement ?? container).appendChild(blockSection);
+  if (!container.parentElement) {
+    throw new Error("mountGui: container must be mounted before adding the block example");
+  }
+  container.parentElement.appendChild(blockSection);
 
   const mr = new ModelRender(
     { ...inventoryBlockCameraOptions(96), ...(hermetic ? { source: localSource } : {}) },

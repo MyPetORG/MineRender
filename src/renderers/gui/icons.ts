@@ -66,10 +66,13 @@ export async function renderBlockIconImage(
 ): Promise<HTMLImageElement> {
   const name = material.replace(/^minecraft:/, "").toLowerCase();
   const host = document.createElement("div");
+  host.style.cssText = `position:absolute;left:-9999px;top:-9999px;width:${size}px;height:${size}px;`;
+  document.body.appendChild(host);
   const mr = new ModelRender({ ...inventoryBlockCameraOptions(size), source }, host);
   await mr.render([`block/${name}`]);
   const dataUrl = mr.toImage(true); // trim transparent border
   mr.dispose();
+  host.remove();
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
