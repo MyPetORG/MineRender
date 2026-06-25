@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { slotCount, slotRect, slotAtPoint, containerMetrics } from "../../../src/renderers/gui/container";
+import { slotCount, slotRect, slotAtPoint, containerMetrics, containerBackgroundLayer, containerItemLayers } from "../../../src/renderers/gui/container";
 
 describe("slotCount", () => {
   it("is 9 * rows", () => {
@@ -36,5 +36,26 @@ describe("containerMetrics", () => {
     // body height = top_origin.y (header) + rows * item_offset.y
     expect(containerMetrics({ rows: 6 })).toEqual({ width: 176, height: 18 + 6 * 18, cols: 9, rows: 6 });
     expect(containerMetrics({ rows: 3 })).toEqual({ width: 176, height: 18 + 3 * 18, cols: 9, rows: 3 });
+  });
+});
+
+describe("containerBackgroundLayer", () => {
+  it("crops generic_54 to the container body height for the row count", () => {
+    const bg = containerBackgroundLayer({ rows: 3 });
+    expect(bg.texture).toBe("gui/container/generic_54");
+    expect(bg.uv).toEqual([0, 0, 176, 18 + 3 * 18]); // width 176, body height
+    expect(bg.name).toBe("background");
+  });
+});
+
+describe("containerItemLayers", () => {
+  it("emits one item/* layer per occupied slot at the slot's top-left", () => {
+    const layers = containerItemLayers({ rows: 6 }, new Map([[10, { material: "NAME_TAG" }]]));
+    expect(layers).toHaveLength(1);
+    expect(layers[0]!.texture).toBe("item/name_tag");
+    expect(layers[0]!.pos).toEqual([8 + 18, 18 + 18]); // slot 10 top-left
+  });
+  it("skips empty slots", () => {
+    expect(containerItemLayers({ rows: 1 }, new Map())).toHaveLength(0);
   });
 });

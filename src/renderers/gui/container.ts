@@ -1,6 +1,8 @@
 // Pure GUI container geometry: slot rects + pixel->slot hit-testing, in GUI texture
 // pixel space. No DOM, no three.js. Built on GUI_POSITIONS.container.generic_54.
 import { GUI_POSITIONS } from "../../formats/gui";
+import type { GuiLayer } from "./layout";
+import { itemTexturePath } from "./icons";
 
 const COLS = 9;
 const GEN = GUI_POSITIONS.container.generic_54;
@@ -43,4 +45,25 @@ export function slotAtPoint(x: number, y: number, spec: ContainerSpec): number |
 
 export function containerMetrics(spec: ContainerSpec): { width: number; height: number; cols: number; rows: number } {
   return { width: WIDTH, height: ORIGIN[1] + spec.rows * OFFSET[1], cols: COLS, rows: spec.rows };
+}
+
+/** Material to render in a container slot. */
+export interface ItemSpec {
+  material: string;
+}
+
+/** Background layer = generic_54 cropped to the container body for `rows`. */
+export function containerBackgroundLayer(spec: ContainerSpec): GuiLayer {
+  const m = containerMetrics(spec);
+  return { texture: "gui/container/generic_54", uv: [0, 0, m.width, m.height], name: "background" };
+}
+
+/** One flat item/* layer per occupied slot, positioned at the slot's top-left. */
+export function containerItemLayers(spec: ContainerSpec, items: Map<number, ItemSpec>): GuiLayer[] {
+  const layers: GuiLayer[] = [];
+  for (const [index, item] of items) {
+    const r = slotRect(index, spec);
+    layers.push({ texture: itemTexturePath(item.material), pos: [r.x, r.y], name: `slot-${index}` });
+  }
+  return layers;
 }
