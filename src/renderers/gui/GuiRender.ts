@@ -20,6 +20,11 @@ function normalizeLayer(layer: GuiLayer | string): GuiLayer {
   return typeof layer === "string" ? { texture: layer } : layer;
 }
 
+/** True when a layer must be fetched by name (no in-memory image provided). */
+export function layerNeedsFetch(layer: GuiLayer): boolean {
+  return layer.image == null;
+}
+
 /**
  * Pure function: compute the source rectangle for a UV crop.
  * Extracted so it can be unit-tested without a DOM or canvas.
@@ -153,7 +158,11 @@ export class GuiRender extends Render {
     const normalized = layers.map(normalizeLayer);
 
     const images = await Promise.all(
-      normalized.map((layer) => loadTextureImage(this.source, layer.texture, this.cache)),
+      normalized.map((layer) =>
+        layerNeedsFetch(layer)
+          ? loadTextureImage(this.source, layer.texture, this.cache)
+          : Promise.resolve(layer.image as ImageBitmap),
+      ),
     );
     const imageSizes = images.map((img): [number, number] => [img.width, img.height]);
 

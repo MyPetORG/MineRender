@@ -12,6 +12,8 @@ export interface GuiLayer {
   pos?: Vec2;
   name?: string;
   layer?: number;
+  /** Pre-rendered source bitmap. When set, this is used instead of fetching `texture`. */
+  image?: CanvasImageSource;
 }
 
 export interface PlanedLayer {
