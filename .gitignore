@@ -12,3 +12,6 @@ site/dist/
 docs/api/
 .superpowers/
 docs/superpowers/
+
+# Isolated dev worktrees
+.worktrees/
