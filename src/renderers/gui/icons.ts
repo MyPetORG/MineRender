@@ -12,11 +12,6 @@ export function itemTexturePath(material: string): string {
   return name.startsWith("item/") || name.startsWith("block/") ? name : `item/${name}`;
 }
 
-interface ModelJson {
-  parent?: string;
-  textures?: Record<string, string>;
-}
-
 /**
  * Decide whether `material` should be drawn as a flat item texture or a 3D block.
  * Loads the item model; a `block/*` parent (or a model that is itself a block model)
@@ -26,7 +21,7 @@ interface ModelJson {
 export async function resolveIconKind(material: string, source: AssetSource, cache?: AssetCache): Promise<IconKind> {
   const name = material.replace(/^minecraft:/, "").toLowerCase();
   try {
-    const model = await loadModelJson<ModelJson>(source, `item/${name}`, cache);
+    const model = await loadModelJson(source, `item/${name}`, cache);
     const parent = (model.parent ?? "").replace(/^minecraft:/, "");
     if (parent.startsWith("block/") || parent === "builtin/entity") return "block";
     return "item";
