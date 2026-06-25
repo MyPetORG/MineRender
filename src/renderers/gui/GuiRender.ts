@@ -75,6 +75,35 @@ export function cropToCanvas(
 }
 
 /**
+ * Build a classic magenta/black missing-texture checker canvas (2×2 checkerboard).
+ * Top-left and bottom-right quadrants: magenta (#FF00FF). Top-right and bottom-left: black.
+ * If a 2D context is unavailable (e.g. pure jsdom without canvas), returns the blank canvas.
+ *
+ * @param size Side length in pixels (default 16).
+ */
+export function buildMissingTextureCanvas(size = 16): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return canvas;
+  const half = size / 2;
+  // Top-left: magenta
+  ctx.fillStyle = "#FF00FF";
+  ctx.fillRect(0, 0, half, half);
+  // Top-right: black
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(half, 0, half, half);
+  // Bottom-left: black
+  ctx.fillStyle = "#000000";
+  ctx.fillRect(0, half, half, half);
+  // Bottom-right: magenta
+  ctx.fillStyle = "#FF00FF";
+  ctx.fillRect(half, half, half, half);
+  return canvas;
+}
+
+/**
  * Build a MeshBasicMaterial with a Nearest-filter texture from a canvas element.
  * Exported for unit testing the positive-material guard (carry #6).
  */
@@ -185,13 +214,13 @@ export class GuiRender extends Render {
       if (child.userData.renderType !== "gui") continue;
       this.scene.remove(child);
       child.traverse((node) => {
-        if (node instanceof THREE.Mesh) {
+        if (node instanceof THREE.Mesh || node instanceof THREE.LineSegments) {
           node.geometry?.dispose();
-          const mat = node.material as THREE.MeshBasicMaterial | THREE.MeshBasicMaterial[];
+          const mat = node.material as THREE.Material | THREE.Material[];
           const mats = Array.isArray(mat) ? mat : [mat];
           for (const m of mats) {
             // GUI uses CanvasTexture maps — must free them to avoid GPU leaks.
-            if (m.map) m.map.dispose();
+            if ((m as THREE.MeshBasicMaterial).map) (m as THREE.MeshBasicMaterial).map!.dispose();
             m.dispose();
           }
         }
@@ -222,15 +251,20 @@ export class GuiRender extends Render {
     } else {
       this.disposeGuiMeshes();
     }
+    // Null out guiGroup during the async image-loading window so affordance helpers safely
+    // no-op rather than attaching to a group that has already been removed from the scene.
+    this.guiGroup = null;
 
     const normalized = layers.map(normalizeLayer);
 
     const images = await Promise.all(
-      normalized.map((layer) =>
-        layerNeedsFetch(layer)
-          ? loadTextureImage(this.source, layer.texture, this.cache)
-          : Promise.resolve(layer.image as ImageBitmap),
-      ),
+      normalized.map((layer) => {
+        if (!layerNeedsFetch(layer)) return Promise.resolve(layer.image as ImageBitmap);
+        return loadTextureImage(this.source, layer.texture, this.cache).catch((err) => {
+          console.warn(`[GuiRender] Failed to load texture "${layer.texture}":`, err);
+          return buildMissingTextureCanvas() as unknown as ImageBitmap;
+        });
+      }),
     );
     const imageSizes = images.map((img): [number, number] => [img.width, img.height]);
 
@@ -328,13 +362,26 @@ export class GuiRender extends Render {
 
     // Items: flat texture layers (cheap). Blocks: pre-rendered image layers.
     for (const [index, item] of items) {
-      const kind = await resolveIconKind(item.material, this.source, this.cache);
-      const r = slotRect(index, spec);
-      if (kind === "block") {
-        const img = await renderBlockIconImage(item.material, this.source);
-        layers.push({ texture: "", image: img, pos: [r.x, r.y], name: `slot-${index}` });
-      } else {
-        layers.push(...containerItemLayers(spec, new Map([[index, item]])));
+      try {
+        const kind = await resolveIconKind(item.material, this.source, this.cache);
+        const r = slotRect(index, spec);
+        if (kind === "block") {
+          const img = await renderBlockIconImage(item.material, this.source);
+          layers.push({ texture: "", image: img, pos: [r.x, r.y], name: `slot-${index}` });
+        } else {
+          layers.push(...containerItemLayers(spec, new Map([[index, item]])));
+        }
+      } catch (err) {
+        console.warn(`[GuiRender] Failed to render item "${item.material}" in slot ${index}:`, err);
+        // Push a placeholder missing-texture layer for this slot so one bad item
+        // never aborts the whole container render.
+        const r = slotRect(index, spec);
+        layers.push({
+          texture: "",
+          image: buildMissingTextureCanvas() as unknown as ImageBitmap,
+          pos: [r.x, r.y],
+          name: `slot-${index}-missing`,
+        });
       }
     }
     this.lastContainer = spec; // retained for hit-testing (Task 7)

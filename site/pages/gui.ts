@@ -18,8 +18,8 @@ const localSource: AssetSource = {
 export const guiSnippet = `import { GuiRender } from "minerender/gui";
 const r = new GuiRender({}, document.querySelector("#canvas"));
 const items = new Map([
-  [0, { material: "NAME_TAG" }],   // item  → flat texture
-  [1, { material: "STONE" }],      // block → 3D render-to-texture
+  [0, { material: "NAME_TAG" }],  // item  → flat texture
+  [1, { material: "STONE" }],     // block → 3D render-to-texture
 ]);
 await r.renderContainer({ rows: 6 }, items);`;
 
@@ -43,7 +43,7 @@ export async function mountGui(container: HTMLElement): Promise<void> {
       ])
     : new Map([
         [0, { material: "NAME_TAG" }],  // item  → flat texture
-        [1, { material: "RED_BED" }],   // block → 3D render-to-texture
+        [1, { material: "STONE" }],     // block → 3D render-to-texture
       ]);
   const r = new GuiRender(hermetic ? { source: localSource } : {}, canvas);
   await r.renderContainer({ rows: 6 }, items);
