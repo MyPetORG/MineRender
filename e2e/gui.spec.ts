@@ -25,3 +25,15 @@ test("gui example renders without errors", async ({ page }) => {
 
   await expect(example).toHaveScreenshot("gui-example.png", { maxDiffPixelRatio: 0.05 });
 });
+
+test("gui block icon renders non-blank", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+  await page.goto("/?hermetic=1#gui");
+  const example = page.getByTestId("example-gui-block");
+  await expect(example.locator("canvas")).toBeVisible();
+  await page.waitForTimeout(2000);
+  expect(errors, errors.join("\n")).toHaveLength(0);
+  const { nonBackground, distinct } = await countCanvasPixels(page, "example-gui-block");
+  expect(nonBackground).toBeGreaterThan(100);
+  expect(distinct).toBeGreaterThan(2);
+});

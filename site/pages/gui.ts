@@ -1,4 +1,5 @@
-import { GuiRender } from "minerender/gui"; // alias -> ../src in dev
+import { GuiRender, inventoryBlockCameraOptions } from "minerender/gui"; // alias -> ../src in dev
+import { ModelRender } from "minerender/model"; // alias -> ../src in dev
 import type { AssetSource } from "minerender";
 
 /**
@@ -42,4 +43,25 @@ export async function mountGui(container: HTMLElement): Promise<void> {
       pos: GuiRender.inventorySlot(0, ct.left_origin!, ct.item_offset!, 3),
     },
   ]);
+
+  // Block icon example — sibling section so it doesn't nest inside example-gui's testid.
+  const blockSection = document.createElement("div");
+  blockSection.dataset.testid = "example-gui-block";
+  blockSection.style.cssText = "margin-top:2rem";
+
+  const blockLabel = document.createElement("p");
+  blockLabel.textContent = "Block icon (3D render-to-texture — stone):";
+  blockSection.appendChild(blockLabel);
+
+  const blockCanvas = document.createElement("div");
+  blockCanvas.style.cssText = "width:96px;height:96px";
+  blockSection.appendChild(blockCanvas);
+  // Append as a sibling of container, not inside it, to keep testids non-overlapping.
+  (container.parentElement ?? container).appendChild(blockSection);
+
+  const mr = new ModelRender(
+    { ...inventoryBlockCameraOptions(96), ...(hermetic ? { source: localSource } : {}) },
+    blockCanvas,
+  );
+  await mr.render(["block/stone"]);
 }

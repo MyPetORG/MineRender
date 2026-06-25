@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { itemTexturePath, resolveIconKind } from "../../../src/renderers/gui/icons";
+import { itemTexturePath, resolveIconKind, inventoryBlockCameraOptions } from "../../../src/renderers/gui/icons";
 import type { AssetSource } from "../../../src/assets/source";
 
 function fakeSource(models: Record<string, unknown>): AssetSource {
@@ -35,5 +35,14 @@ describe("resolveIconKind", () => {
   });
   it("defaults to item when the model is missing", async () => {
     expect(await resolveIconKind("MISSING", fakeSource({}))).toBe("item");
+  });
+});
+
+describe("inventoryBlockCameraOptions", () => {
+  it("uses an orthographic inventory-angle camera sized to the request", () => {
+    const o = inventoryBlockCameraOptions(48);
+    expect(o.camera?.type).toBe("orthographic");
+    expect(o.canvas).toEqual({ width: 48, height: 48 });
+    expect(o.controls?.enabled).toBe(false);
   });
 });
