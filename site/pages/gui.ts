@@ -47,6 +47,8 @@ export async function mountGui(container: HTMLElement): Promise<void> {
       ]);
   const r = new GuiRender(hermetic ? { source: localSource } : {}, canvas);
   await r.renderContainer({ rows: 6 }, items);
+  r.highlightSlot(10);
+  r.regionRect({ col: 0, row: 5, width: 5, height: 1 });
 
   // Slot event indicator — for e2e hit-testing smoke test.
   const slotIndicator = document.createElement("div");

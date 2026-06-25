@@ -10,7 +10,8 @@ import { GUI_POSITIONS, inventorySlot } from "../../formats/gui";
 import { recipe } from "./recipe";
 import { layoutGui, buildGuiPlane, type GuiLayer } from "./layout";
 import type { ContainerSpec, ItemSpec } from "./container";
-import { containerBackgroundLayer, containerItemLayers, slotRect, slotAtPoint } from "./container";
+import { containerBackgroundLayer, containerItemLayers, slotRect, slotAtPoint, regionPixelRect } from "./container";
+import type { SlotRect } from "./container";
 import { resolveIconKind, renderBlockIconImage } from "./icons";
 import { clientToGuiPixel } from "./interaction";
 
@@ -108,6 +109,8 @@ export class GuiRender extends Render {
   private readonly slotHoverCbs = new Set<(i: number | null) => void>();
   private _pdHandler: ((e: PointerEvent) => void) | null = null;
   private _pmHandler: ((e: PointerEvent) => void) | null = null;
+  /** The current GUI content group — affordance meshes are added as children. */
+  private guiGroup: THREE.Object3D | null = null;
 
   constructor(options: GuiRenderOptions = {}, element?: HTMLElement) {
     super(
@@ -292,6 +295,7 @@ export class GuiRender extends Render {
 
     group.position.set(layout.groupOffset[0], layout.groupOffset[1], 0);
     this.addToScene(group);
+    this.guiGroup = group;
 
     // When attached to a CombinedRender, do NOT mutate the shared camera — GUI framing
     // would clobber the shared 3D camera used by skin/model/entity children.
@@ -336,6 +340,136 @@ export class GuiRender extends Render {
     this.lastContainer = spec; // retained for hit-testing (Task 7)
     await this.render(layers);
   }
+
+  // ─── Affordance helpers ─────────────────────────────────────────────────────
+
+  /**
+   * Map a GUI-pixel rect to a THREE.js plane center in group-local space.
+   * Uses the same convention as layoutGui: ox = w/2 + x, oy = -(h/2 + y).
+   */
+  private slotRectToLocal(r: SlotRect): { cx: number; cy: number; w: number; h: number } {
+    return { cx: r.w / 2 + r.x, cy: -(r.h / 2 + r.y), w: r.w, h: r.h };
+  }
+
+  /**
+   * Build a semi-transparent quad mesh tagged as an affordance.
+   * Placed slightly in front (z = 0.5) so it is not occluded by item planes.
+   */
+  private buildAffordanceQuad(
+    r: SlotRect,
+    color: number,
+    opacity: number,
+  ): THREE.Mesh<THREE.PlaneGeometry> {
+    const { cx, cy, w, h } = this.slotRectToLocal(r);
+    const geometry = new THREE.PlaneGeometry(w, h);
+    const material = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(cx, cy, 0.5);
+    mesh.userData = { renderType: "gui", affordance: true };
+    return mesh;
+  }
+
+  /**
+   * Build a line-loop outline around a slot rect, tagged as an affordance.
+   * Placed slightly in front (z = 0.5).
+   */
+  private buildAffordanceOutline(r: SlotRect, color: number): THREE.LineSegments {
+    const { cx, cy, w, h } = this.slotRectToLocal(r);
+    const hw = w / 2;
+    const hh = h / 2;
+    // Line segments: 4 edges of the rect (8 vertices = 4 pairs)
+    const positions = new Float32Array([
+      -hw, -hh, 0,  hw, -hh, 0,  // bottom
+       hw, -hh, 0,  hw,  hh, 0,  // right
+       hw,  hh, 0, -hw,  hh, 0,  // top
+      -hw,  hh, 0, -hw, -hh, 0,  // left
+    ]);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.LineBasicMaterial({ color });
+    const lines = new THREE.LineSegments(geometry, material);
+    lines.position.set(cx, cy, 0.5);
+    lines.userData = { renderType: "gui", affordance: true };
+    return lines;
+  }
+
+  /**
+   * Highlight a single slot with a semi-transparent colored quad.
+   * Draws on top of slot content (z = 0.5 offset within the content group).
+   *
+   * @param index Slot index.
+   * @param opts  Optional color (hex, default 0xffff00) and opacity (0–1, default 0.35).
+   */
+  highlightSlot(index: number, opts?: { color?: number; opacity?: number }): void {
+    if (!this.guiGroup || !this.lastContainer) return;
+    const color = opts?.color ?? 0xffff00;
+    const opacity = opts?.opacity ?? 0.35;
+    const r = slotRect(index, this.lastContainer);
+    const mesh = this.buildAffordanceQuad(r, color, opacity);
+    this.guiGroup.add(mesh);
+  }
+
+  /**
+   * Remove all affordance-tagged objects from the current GUI group,
+   * disposing their geometry and materials to avoid GPU leaks.
+   * Does NOT remove non-affordance slot content.
+   */
+  clearHighlights(): void {
+    if (!this.guiGroup) return;
+    for (const child of [...this.guiGroup.children]) {
+      if (!child.userData.affordance) continue;
+      this.guiGroup.remove(child);
+      // Affordance objects are flat (no sub-children), so dispose the top-level
+      // geometry and material directly rather than traversing.
+      if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
+        child.geometry?.dispose();
+        const mat = child.material as THREE.Material | THREE.Material[];
+        const mats = Array.isArray(mat) ? mat : [mat];
+        for (const m of mats) m.dispose();
+      }
+    }
+  }
+
+  /**
+   * Draw an outline around each slot in `indices`.
+   *
+   * @param indices Array of slot indices to outline.
+   * @param opts    Optional color (hex, default 0x00aaff).
+   */
+  outlineSlots(indices: number[], opts?: { color?: number }): void {
+    if (!this.guiGroup || !this.lastContainer) return;
+    const color = opts?.color ?? 0x00aaff;
+    for (const index of indices) {
+      const r = slotRect(index, this.lastContainer);
+      const lines = this.buildAffordanceOutline(r, color);
+      this.guiGroup.add(lines);
+    }
+  }
+
+  /**
+   * Draw a semi-transparent colored rectangle over a region of slots.
+   *
+   * @param region Region descriptor: col, row, width (in slots), height (in slots).
+   * @param opts   Optional color (hex, default 0x00ff88).
+   */
+  regionRect(
+    region: { col: number; row: number; width: number; height: number },
+    opts?: { color?: number },
+  ): void {
+    if (!this.guiGroup || !this.lastContainer) return;
+    const color = opts?.color ?? 0x00ff88;
+    const r = regionPixelRect(region, this.lastContainer);
+    const mesh = this.buildAffordanceQuad(r, color, 0.3);
+    this.guiGroup.add(mesh);
+  }
+
+  // ─── Lifecycle ──────────────────────────────────────────────────────────────
 
   override dispose(): void {
     this.detachPointerListeners();

@@ -47,6 +47,15 @@ export function containerMetrics(spec: ContainerSpec): { width: number; height: 
   return { width: WIDTH, height: ORIGIN[1] + spec.rows * OFFSET[1], cols: COLS, rows: spec.rows };
 }
 
+/** Pixel rect spanning a width×height block of slot cells from (col,row). */
+export function regionPixelRect(
+  region: { col: number; row: number; width: number; height: number },
+  spec: ContainerSpec,
+): SlotRect {
+  const tl = slotRect(region.row * 9 + region.col, spec);
+  return { x: tl.x, y: tl.y, w: region.width * tl.w, h: region.height * tl.h };
+}
+
 /** Material to render in a container slot. */
 export interface ItemSpec {
   material: string;

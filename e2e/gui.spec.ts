@@ -61,6 +61,19 @@ test("onSlotClick fires with slot 0 when canvas slot-0 center is clicked", async
   await expect(slotIndicator).toHaveText("0");
 });
 
+test("gui slot affordances render: highlight on slot 10 + region band", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+
+  await page.goto("/?hermetic=1#gui");
+  const example = page.getByTestId("example-gui");
+  await expect(example.locator("canvas")).toBeVisible();
+  // Allow time for GUI texture load + WebGL frames + affordance rendering
+  await page.waitForTimeout(1500);
+  expect(errors, errors.join("\n")).toHaveLength(0);
+
+  await expect(example).toHaveScreenshot("affordances.png", { maxDiffPixelRatio: 0.05 });
+});
+
 test("gui block icon renders non-blank", async ({ page }) => {
   const errors = collectConsoleErrors(page);
   await page.goto("/?hermetic=1#gui");

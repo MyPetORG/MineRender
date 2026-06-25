@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { slotCount, slotRect, slotAtPoint, containerMetrics, containerBackgroundLayer, containerItemLayers } from "../../../src/renderers/gui/container";
+import { slotCount, slotRect, slotAtPoint, containerMetrics, containerBackgroundLayer, containerItemLayers, regionPixelRect } from "../../../src/renderers/gui/container";
 
 describe("slotCount", () => {
   it("is 9 * rows", () => {
@@ -57,5 +57,12 @@ describe("containerItemLayers", () => {
   });
   it("skips empty slots", () => {
     expect(containerItemLayers({ rows: 1 }, new Map())).toHaveLength(0);
+  });
+});
+
+describe("regionPixelRect", () => {
+  it("spans width x height slot cells from the top-left slot", () => {
+    expect(regionPixelRect({ col: 0, row: 5, width: 5, height: 1 }, { rows: 6 }))
+      .toEqual({ x: 8, y: 18 + 5 * 18, w: 5 * 18, h: 1 * 18 });
   });
 });
