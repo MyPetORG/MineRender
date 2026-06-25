@@ -75,6 +75,29 @@ export function cropToCanvas(
 }
 
 /**
+ * Scale any image source (HTMLImageElement, HTMLCanvasElement, ImageBitmap, …) to
+ * an exact `targetW × targetH` canvas using bilinear scaling via drawImage.
+ * Returns null when a 2D canvas context is unavailable (e.g. pure jsdom without canvas).
+ *
+ * Used to normalise block-icon images (default 48 px) down to the 16 px slot-content
+ * size so that `layoutGui`'s `pos`-layer centering places them correctly in their cell.
+ */
+export function scaleImageToCanvas(
+  image: CanvasImageSource,
+  targetW: number,
+  targetH: number,
+): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0, targetW, targetH);
+  return canvas;
+}
+
+/**
  * Build a classic magenta/black missing-texture checker canvas (2×2 checkerboard).
  * Top-left and bottom-right quadrants: magenta (#FF00FF). Top-right and bottom-left: black.
  * If a 2D context is unavailable (e.g. pure jsdom without canvas), returns the blank canvas.
@@ -360,6 +383,12 @@ export class GuiRender extends Render {
   async renderContainer(spec: ContainerSpec, items: Map<number, ItemSpec>): Promise<void> {
     const layers: Array<GuiLayer | string> = [containerBackgroundLayer(spec)];
 
+    // The slot content area is 16×16 px (an 18×18 slot cell with a 1 px inset on each side).
+    // `layoutGui` centres a pos-layer using (uvW/2, uvH/2) as the half-extents, so every
+    // slot icon MUST be exactly SLOT_ICON_SIZE × SLOT_ICON_SIZE for the centering math to
+    // seat it correctly inside its 18×18 cell regardless of the source image dimensions.
+    const SLOT_ICON_SIZE = 16;
+
     // Items: flat texture layers (cheap). Blocks: pre-rendered image layers.
     for (const [index, item] of items) {
       try {
@@ -367,7 +396,11 @@ export class GuiRender extends Render {
         const r = slotRect(index, spec);
         if (kind === "block") {
           const img = await renderBlockIconImage(item.material, this.source);
-          layers.push({ texture: "", image: img, pos: [r.x, r.y], name: `slot-${index}` });
+          // Scale the block icon (default 48 px) down to the canonical slot-content size so
+          // layoutGui's pos-layer centering seats it at the same position as a 16 px item icon.
+          const scaled = scaleImageToCanvas(img as unknown as CanvasImageSource, SLOT_ICON_SIZE, SLOT_ICON_SIZE);
+          const icon = scaled ?? (img as unknown as ImageBitmap);
+          layers.push({ texture: "", image: icon as unknown as ImageBitmap, pos: [r.x, r.y], name: `slot-${index}` });
         } else {
           layers.push(...containerItemLayers(spec, new Map([[index, item]])));
         }

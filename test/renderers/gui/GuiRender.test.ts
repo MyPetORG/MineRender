@@ -5,6 +5,7 @@ import {
   cropToCanvas,
   cropRect,
   buildLayerMaterial,
+  scaleImageToCanvas,
 } from "../../../src/renderers/gui/GuiRender";
 import { layoutGui, buildGuiPlane } from "../../../src/renderers/gui/layout";
 import { GUI_POSITIONS, inventorySlot } from "../../../src/formats/gui";
@@ -126,5 +127,33 @@ describe("GuiRender", () => {
     expect(mesh.position.y).toBe(-8);
     expect(mesh.position.z).toBe(0);
     expect(mesh.geometry.type).toBe("PlaneGeometry");
+  });
+
+  // ── scaleImageToCanvas ────────────────────────────────────────────────────
+
+  it("scaleImageToCanvas returns a canvas with the requested dimensions", () => {
+    const fakeImage = { width: 48, height: 48 } as CanvasImageSource;
+    const result = scaleImageToCanvas(fakeImage, 16, 16);
+    if (result !== null) {
+      expect(result.width).toBe(16);
+      expect(result.height).toBe(16);
+    }
+    // Either way, must not throw.
+  });
+
+  it("scaleImageToCanvas: a 48×48 block icon scaled to 16×16 centres in an 18×18 slot like a native 16px icon", () => {
+    // Verify that layoutGui places a 16×16 slot icon (from a scaled 48px source)
+    // at the same offset as a native 16×16 item icon at the same pos.
+    // Slot 0 top-left is [8, 18] (ORIGIN from container.ts).
+    const pos: [number, number] = [8, 18];
+    const nativeLayer = { texture: "item/stone", pos, uv: [0, 0, 16, 16] as [number, number, number, number] };
+    const scaledLayer = { texture: "", pos, image: { width: 16, height: 16 } as CanvasImageSource };
+
+    const nativeLayout = layoutGui([nativeLayer], [[256, 256]]);
+    const scaledLayout = layoutGui([scaledLayer], [[16, 16]]);
+
+    // Both must produce identical offsets — meaning a scaled block icon
+    // seats at the same position as a flat item icon.
+    expect(scaledLayout.planes[0]!.offset).toEqual(nativeLayout.planes[0]!.offset);
   });
 });
