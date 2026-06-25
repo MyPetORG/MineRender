@@ -15,17 +15,36 @@ export function itemTexturePath(material: string): string {
 
 /**
  * Decide whether `material` should be drawn as a flat item texture or a 3D block.
- * Loads the item model; a `block/*` parent (or a model that is itself a block model)
- * renders as a block. Generated/handheld items render flat. Missing or unreadable
- * models default to `item` (flat) — the cheapest safe fallback.
+ *
+ * MC 26.2 removed `models/item/<name>.json` for most blocks, so a missing item
+ * model is no longer a reliable signal of "flat item". The heuristic is:
+ *
+ * 1. Try to load `item/<name>` model.
+ *    - parent starts with `block/` or is `builtin/entity` → "block" (definitive).
+ *    - parent starts with `item/generated` or `item/handheld` → "item" (definitive).
+ *    - parent is anything else (e.g. `item/template_chest`) → ambiguous, fall through.
+ *    - model missing (404) → fall through.
+ * 2. Block-model probe: try to load `block/<name>`.
+ *    - success → "block".
+ *    - failure → "item" (safe default: flat; renderer will placeholder on missing texture).
  */
 export async function resolveIconKind(material: string, source: AssetSource, cache?: AssetCache): Promise<IconKind> {
   const name = material.replace(/^minecraft:/, "").toLowerCase();
+
   try {
     const model = await loadModelJson(source, `item/${name}`, cache);
     const parent = (model.parent ?? "").replace(/^minecraft:/, "");
     if (parent.startsWith("block/") || parent === "builtin/entity") return "block";
-    return "item";
+    if (parent.startsWith("item/generated") || parent.startsWith("item/handheld")) return "item";
+    // Ambiguous item model (e.g. item/template_chest, template_bed): fall through to probe.
+  } catch {
+    // No item model (common for blocks on MC 26.2): fall through to probe.
+  }
+
+  // Block-model probe.
+  try {
+    await loadModelJson(source, `block/${name}`, cache);
+    return "block";
   } catch {
     return "item";
   }
