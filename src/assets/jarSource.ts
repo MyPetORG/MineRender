@@ -82,6 +82,14 @@ export class JarSource {
           this.fullJar = buf;
           return buf.subarray(start, end + 1);
         }
+        // 206: the body MUST be exactly (end - start + 1) bytes. A CDN may silently truncate the
+        // body mid-transfer; treat a short read as a transient failure so the retry loop re-fetches.
+        const expected = end - start + 1;
+        if (buf.byteLength !== expected) {
+          throw new Error(
+            `jar range ${start}-${end}: expected ${expected} bytes, got ${buf.byteLength} (truncated)`,
+          );
+        }
         return buf;
       } catch (err) {
         // A 200 forces a 39 MB body download that can drop; give it several tries before giving up.
@@ -129,6 +137,12 @@ export class JarSource {
       const header = await this.range(entry.localOffset, entry.localOffset + 256);
       const dataStart = localDataOffset(header, entry.localOffset);
       const compressed = await this.range(dataStart, dataStart + entry.compressedSize - 1);
+      // Defensive guard: if range() somehow returned wrong-length bytes, throw so the caller retries.
+      if (compressed.byteLength !== entry.compressedSize) {
+        throw new Error(
+          `${path}: compressed data length mismatch (expected ${entry.compressedSize}, got ${compressed.byteLength})`,
+        );
+      }
       const bytes = entry.method === 0 ? compressed : await inflateRaw(compressed);
       void this.cache.set(key, bytes);
       return bytes;
