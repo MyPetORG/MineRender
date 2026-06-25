@@ -48,6 +48,20 @@ export async function mountGui(container: HTMLElement): Promise<void> {
   const r = new GuiRender(hermetic ? { source: localSource } : {}, canvas);
   await r.renderContainer({ rows: 6 }, items);
 
+  // Slot event indicator — for e2e hit-testing smoke test.
+  const slotIndicator = document.createElement("div");
+  slotIndicator.dataset.testid = "gui-last-slot";
+  slotIndicator.textContent = "";
+  container.append(slotIndicator);
+
+  r.onSlotClick((i) => {
+    slotIndicator.textContent = String(i);
+  });
+  r.onSlotHover((i) => {
+    if (i !== null) slotIndicator.dataset.hover = String(i);
+    else delete slotIndicator.dataset.hover;
+  });
+
   // Block icon example — sibling section so it doesn't nest inside example-gui's testid.
   const blockSection = document.createElement("div");
   blockSection.dataset.testid = "example-gui-block";

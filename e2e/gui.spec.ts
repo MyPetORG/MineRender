@@ -26,6 +26,41 @@ test("gui example renders without errors", async ({ page }) => {
   await expect(example).toHaveScreenshot("gui-example.png", { maxDiffPixelRatio: 0.05 });
 });
 
+test("onSlotClick fires with slot 0 when canvas slot-0 center is clicked", async ({ page }) => {
+  const errors = collectConsoleErrors(page);
+
+  await page.goto("/?hermetic=1#gui");
+  const example = page.getByTestId("example-gui");
+  await expect(example.locator("canvas")).toBeVisible();
+  // Allow time for GUI texture load + WebGL frames
+  await page.waitForTimeout(1500);
+  expect(errors, errors.join("\n")).toHaveLength(0);
+
+  // Locate the canvas and click at the pixel coordinates for slot-0 center.
+  // body is 176 x (18 + 6*18 = 126). The canvas size is set by the renderer to
+  // match the container element (400px tall). The slot-0 center in GUI px = (17, 27).
+  // We use clientToGuiPixel in reverse: find canvas bounding rect, then compute
+  // the viewport click position.
+  const canvas = example.locator("canvas");
+  const bbox = await canvas.boundingBox();
+  if (!bbox) throw new Error("canvas not found");
+
+  // GUI body: width=176, height=126. scale = min(bbox.width/176, bbox.height/126).
+  const scale = Math.min(bbox.width / 176, bbox.height / 126);
+  const drawnW = 176 * scale;
+  const drawnH = 126 * scale;
+  const offsetX = (bbox.width - drawnW) / 2;
+  const offsetY = (bbox.height - drawnH) / 2;
+
+  // slot 0 center in GUI px: x=8+9=17, y=18+9=27
+  const clickX = bbox.x + offsetX + 17 * scale;
+  const clickY = bbox.y + offsetY + 27 * scale;
+
+  await page.mouse.click(clickX, clickY);
+  const slotIndicator = page.getByTestId("gui-last-slot");
+  await expect(slotIndicator).toHaveText("0");
+});
+
 test("gui block icon renders non-blank", async ({ page }) => {
   const errors = collectConsoleErrors(page);
   await page.goto("/?hermetic=1#gui");

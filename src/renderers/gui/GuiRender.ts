@@ -10,8 +10,9 @@ import { GUI_POSITIONS, inventorySlot } from "../../formats/gui";
 import { recipe } from "./recipe";
 import { layoutGui, buildGuiPlane, type GuiLayer } from "./layout";
 import type { ContainerSpec, ItemSpec } from "./container";
-import { containerBackgroundLayer, containerItemLayers, slotRect } from "./container";
+import { containerBackgroundLayer, containerItemLayers, slotRect, slotAtPoint } from "./container";
 import { resolveIconKind, renderBlockIconImage } from "./icons";
+import { clientToGuiPixel } from "./interaction";
 
 export interface GuiRenderOptions extends DeepPartial<RenderOptions> {
   source?: AssetSource;
@@ -103,6 +104,11 @@ export class GuiRender extends Render {
   private initialized = false;
   private lastContainer: ContainerSpec | null = null;
 
+  private readonly slotClickCbs = new Set<(i: number) => void>();
+  private readonly slotHoverCbs = new Set<(i: number | null) => void>();
+  private _pdHandler: ((e: PointerEvent) => void) | null = null;
+  private _pmHandler: ((e: PointerEvent) => void) | null = null;
+
   constructor(options: GuiRenderOptions = {}, element?: HTMLElement) {
     super(
       options,
@@ -114,6 +120,60 @@ export class GuiRender extends Render {
     );
     this.source = options.source ?? new McAssetCloudSource();
     this.showOutlines = options.showOutlines ?? false;
+  }
+
+  /**
+   * Register a callback invoked whenever the user clicks on an occupied slot.
+   * Returns an unsubscribe function.
+   */
+  onSlotClick(cb: (i: number) => void): () => void {
+    this.slotClickCbs.add(cb);
+    return () => this.slotClickCbs.delete(cb);
+  }
+
+  /**
+   * Register a callback invoked whenever the pointer moves over a slot (or leaves — `null`).
+   * Returns an unsubscribe function.
+   */
+  onSlotHover(cb: (i: number | null) => void): () => void {
+    this.slotHoverCbs.add(cb);
+    return () => this.slotHoverCbs.delete(cb);
+  }
+
+  /** Map a PointerEvent on the canvas to a GUI slot index, or null if no hit. */
+  private hitFromEvent(e: PointerEvent): number | null {
+    if (!this.lastContainer || !this.renderer) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const { x, y } = clientToGuiPixel({ clientX: e.clientX, clientY: e.clientY, rect, spec: this.lastContainer });
+    return slotAtPoint(x, y, this.lastContainer);
+  }
+
+  /** Attach pointer listeners to the canvas (called from initScene). */
+  private attachPointerListeners(): void {
+    if (typeof document === "undefined" || !this.renderer) return;
+    this._pdHandler = (e: PointerEvent) => {
+      const slot = this.hitFromEvent(e);
+      if (slot !== null) this.slotClickCbs.forEach((cb) => cb(slot));
+    };
+    this._pmHandler = (e: PointerEvent) => {
+      const slot = this.hitFromEvent(e);
+      this.slotHoverCbs.forEach((cb) => cb(slot));
+    };
+    this.renderer.domElement.addEventListener("pointerdown", this._pdHandler);
+    this.renderer.domElement.addEventListener("pointermove", this._pmHandler);
+  }
+
+  /** Detach pointer listeners from the canvas (called from dispose). */
+  private detachPointerListeners(): void {
+    if (!this.renderer) return;
+    if (this._pdHandler) {
+      this.renderer.domElement.removeEventListener("pointerdown", this._pdHandler);
+      this._pdHandler = null;
+    }
+    if (this._pmHandler) {
+      this.renderer.domElement.removeEventListener("pointermove", this._pmHandler);
+      this._pmHandler = null;
+    }
   }
 
   /** Remove and free only this renderer's GUI objects; preserves camera/renderer. */
@@ -154,6 +214,7 @@ export class GuiRender extends Render {
       this.disposeGuiMeshes();
     } else if (!this.initialized) {
       this.initScene();
+      this.attachPointerListeners();
       this.initialized = true;
     } else {
       this.disposeGuiMeshes();
@@ -277,6 +338,7 @@ export class GuiRender extends Render {
   }
 
   override dispose(): void {
+    this.detachPointerListeners();
     this.disposeGuiMeshes();
     super.dispose();
   }
