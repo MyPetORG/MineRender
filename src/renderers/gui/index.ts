@@ -1,5 +1,7 @@
 export { GuiRender } from "./GuiRender";
 export type { GuiRenderOptions } from "./GuiRender";
+export type { ContainerSpec, ItemSpec, SlotRect } from "./container";
+export { containerBackgroundLayer, containerItemLayers, slotRect, slotAtPoint, slotCount, containerMetrics } from "./container";
 export { layoutGui, buildGuiPlane } from "./layout";
 export type { GuiLayer, GuiLayout, PlanedLayer } from "./layout";
 export { recipe } from "./recipe";

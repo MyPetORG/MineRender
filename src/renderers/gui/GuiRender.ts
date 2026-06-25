@@ -9,6 +9,9 @@ import { loadTextureImage } from "../../assets/loaders";
 import { GUI_POSITIONS, inventorySlot } from "../../formats/gui";
 import { recipe } from "./recipe";
 import { layoutGui, buildGuiPlane, type GuiLayer } from "./layout";
+import type { ContainerSpec, ItemSpec } from "./container";
+import { containerBackgroundLayer, containerItemLayers, slotRect } from "./container";
+import { resolveIconKind, renderBlockIconImage } from "./icons";
 
 export interface GuiRenderOptions extends DeepPartial<RenderOptions> {
   source?: AssetSource;
@@ -98,6 +101,7 @@ export class GuiRender extends Render {
   private readonly cache = new AssetCache();
   private readonly showOutlines: boolean;
   private initialized = false;
+  private lastContainer: ContainerSpec | null = null;
 
   constructor(options: GuiRenderOptions = {}, element?: HTMLElement) {
     super(
@@ -245,6 +249,31 @@ export class GuiRender extends Render {
 
     if (!this.attached) this.start();
     this.dispatchRenderEvent();
+  }
+
+  /**
+   * Convenience method: render a container background plus a set of items/blocks in their slots.
+   * Items are rendered as flat textures; blocks are pre-rendered to an offscreen image first.
+   *
+   * @param spec   Container specification (rows).
+   * @param items  Map from slot index to item/block material.
+   */
+  async renderContainer(spec: ContainerSpec, items: Map<number, ItemSpec>): Promise<void> {
+    const layers: Array<GuiLayer | string> = [containerBackgroundLayer(spec)];
+
+    // Items: flat texture layers (cheap). Blocks: pre-rendered image layers.
+    for (const [index, item] of items) {
+      const kind = await resolveIconKind(item.material, this.source, this.cache);
+      const r = slotRect(index, spec);
+      if (kind === "block") {
+        const img = await renderBlockIconImage(item.material, this.source);
+        layers.push({ texture: "", image: img, pos: [r.x, r.y], name: `slot-${index}` });
+      } else {
+        layers.push(...containerItemLayers(spec, new Map([[index, item]])));
+      }
+    }
+    this.lastContainer = spec; // retained for hit-testing (Task 7)
+    await this.render(layers);
   }
 
   override dispose(): void {

@@ -17,12 +17,11 @@ const localSource: AssetSource = {
 
 export const guiSnippet = `import { GuiRender } from "minerender/gui";
 const r = new GuiRender({}, document.querySelector("#canvas"));
-await r.render([
-  { texture: "gui/container/crafting_table" },
-  { texture: "item/apple", pos: GuiRender.inventorySlot(0,
-      GuiRender.Positions.container.crafting_table.left_origin,
-      GuiRender.Positions.container.crafting_table.item_offset, 3) },
-]);`;
+const items = new Map([
+  [0, { material: "NAME_TAG" }],   // item  → flat texture
+  [1, { material: "RED_BED" }],    // block → 3D render-to-texture
+]);
+await r.renderContainer({ rows: 6 }, items);`;
 
 export async function mountGui(container: HTMLElement): Promise<void> {
   // ?hermetic=1 → use localSource (offline fixtures); default → real CDN via McAssetCloudSource.
@@ -34,15 +33,20 @@ export async function mountGui(container: HTMLElement): Promise<void> {
   const code = document.createElement("pre");
   code.textContent = guiSnippet;
   container.append(canvas, code);
-  const ct = GuiRender.Positions.container.crafting_table;
+
+  // In hermetic mode (e2e) we use materials that have local fixture assets.
+  // In live mode we use the canonical NAME_TAG + RED_BED pair from the snippet.
+  const items = hermetic
+    ? new Map([
+        [0, { material: "NAME_TAG" }],  // item  → flat texture (fixture: item/name_tag.png)
+        [1, { material: "STONE" }],     // block → 3D render-to-texture (fixture: block/stone)
+      ])
+    : new Map([
+        [0, { material: "NAME_TAG" }],  // item  → flat texture
+        [1, { material: "RED_BED" }],   // block → 3D render-to-texture
+      ]);
   const r = new GuiRender(hermetic ? { source: localSource } : {}, canvas);
-  await r.render([
-    { texture: "gui/container/crafting_table" },
-    {
-      texture: "item/apple",
-      pos: GuiRender.inventorySlot(0, ct.left_origin!, ct.item_offset!, 3),
-    },
-  ]);
+  await r.renderContainer({ rows: 6 }, items);
 
   // Block icon example — sibling section so it doesn't nest inside example-gui's testid.
   const blockSection = document.createElement("div");
