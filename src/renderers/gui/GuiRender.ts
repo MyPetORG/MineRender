@@ -8,11 +8,11 @@ import { AssetCache } from "../../assets/cache";
 import { loadTextureImage } from "../../assets/loaders";
 import { GUI_POSITIONS, inventorySlot } from "../../formats/gui";
 import { recipe } from "./recipe";
-import { layoutGui, buildGuiPlane, type GuiLayer } from "./layout";
+import { layoutGui, buildGuiPlane, type GuiLayer, type GuiLayout } from "./layout";
 import type { ContainerSpec, ItemSpec } from "./container";
-import { containerBackgroundLayer, containerItemLayers, slotRect, slotAtPoint, regionPixelRect } from "./container";
+import { containerBackgroundLayer, slotRect, slotAtPoint, regionPixelRect } from "./container";
 import type { SlotRect } from "./container";
-import { resolveIconKind, renderBlockIconImage } from "./icons";
+import { itemTexturePath, resolveIconKind, renderBlockIconImage } from "./icons";
 import { clientToGuiPixel } from "./interaction";
 
 export interface GuiRenderOptions extends DeepPartial<RenderOptions> {
@@ -69,8 +69,17 @@ export function cropToCanvas(
   canvas.height = sh;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+  // The source bitmap arrives VERTICALLY PRE-FLIPPED: loadImage bakes
+  // imageOrientation:"flipY" into every ImageBitmap (THREE ignores `.flipY`
+  // for ImageBitmap sources). This cropped CANVAS, however, IS re-flipped by
+  // THREE at upload (flipY:true is the default for canvas sources), so the
+  // two flips cancel and the pixels come out upright — but the uv window
+  // itself must be read from the FLIPPED source: y counts from the BOTTOM of
+  // the original texture. Cropping at the un-adjusted sy read the wrong band
+  // (e.g. generic_54's player-inventory half instead of the chest half).
+  const syFlipped = image.height - (sy + sh);
   // drawImage(image, sx, sy, sw, sh, dx, dy, dw, dh)
-  ctx.drawImage(image as CanvasImageSource, sx, sy, sw, sh, 0, 0, sw, sh);
+  ctx.drawImage(image as CanvasImageSource, sx, syFlipped, sw, sh, 0, 0, sw, sh);
   return canvas;
 }
 
@@ -135,6 +144,16 @@ export function buildLayerMaterial(canvas: HTMLCanvasElement): THREE.MeshBasicMa
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.NearestFilter;
   texture.colorSpace = THREE.SRGBColorSpace;
+  // flipY MUST be false here. This canvas is drawn from an ImageBitmap that
+  // loaders.ts already baked with imageOrientation:"flipY". The item path
+  // (THREE.Texture(bitmap)) leaves that single bake as the final flip and
+  // renders upright. A CanvasTexture, however, applies flipY:true by default,
+  // which would flip a SECOND time — mirroring the background vertically. The
+  // slot grid is symmetric so the mirror is nearly invisible, except the
+  // container's ~18px top title bar has no bottom counterpart, so the mirror
+  // shifts every slot row down by one relative to the item layer. Disabling
+  // flipY keeps the single baked flip, matching the item path exactly.
+  texture.flipY = false;
   texture.needsUpdate = true;
   return new THREE.MeshBasicMaterial({
     map: texture,
@@ -156,6 +175,8 @@ export class GuiRender extends Render {
   private readonly showOutlines: boolean;
   private initialized = false;
   private lastContainer: ContainerSpec | null = null;
+  /** Layout of the last render, retained so resize() can re-frame the camera. */
+  private lastLayout: GuiLayout | null = null;
 
   private readonly slotClickCbs = new Set<(i: number) => void>();
   private readonly slotHoverCbs = new Set<(i: number | null) => void>();
@@ -357,20 +378,39 @@ export class GuiRender extends Render {
     // When attached to a CombinedRender, do NOT mutate the shared camera — GUI framing
     // would clobber the shared 3D camera used by skin/model/entity children.
     // (CombinedRender is intended for 3D renderers; GUI-in-combined is degenerate.)
+    this.lastLayout = layout;
     if (!this.attached) {
-      const cameraDistance = Math.max(layout.cameraDistance, 1);
-      this.camera.position.set(0, 0, cameraDistance);
-      if (this.camera instanceof THREE.PerspectiveCamera) {
-        // Frame the full layout height: FOV = 2·atan(layoutHeight / (2·cameraDistance)).
-        // Using layout.height (the tallest layout extent) keeps the GUI correctly framed
-        // regardless of aspect ratio, unlike the prior constant-0.5 formula.
-        this.camera.fov = 2 * Math.atan(layout.height / (2 * cameraDistance)) * (180 / Math.PI);
-        this.camera.updateProjectionMatrix();
-      }
+      this.applyCameraFraming(layout);
     }
 
     if (!this.attached) this.start();
     this.dispatchRenderEvent();
+  }
+
+  /**
+   * Point the camera at the GUI and pick a FOV that fits the WHOLE layout in the
+   * canvas: the vertical FOV frames layout.height directly, and when the canvas is
+   * narrower than the layout's aspect ratio (width / camera.aspect > height, e.g. a
+   * wide 6-row container in a narrow sidebar), the frame height is grown so the
+   * width fits too instead of cropping columns off both sides.
+   */
+  private applyCameraFraming(layout: Pick<GuiLayout, "width" | "height" | "cameraDistance">): void {
+    const cameraDistance = Math.max(layout.cameraDistance, 1);
+    this.camera.position.set(0, 0, cameraDistance);
+    if (this.camera instanceof THREE.PerspectiveCamera) {
+      const aspect = this.camera.aspect > 0 ? this.camera.aspect : 1;
+      const frameHeight = Math.max(layout.height, layout.width / aspect);
+      this.camera.fov = 2 * Math.atan(frameHeight / (2 * cameraDistance)) * (180 / Math.PI);
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  /** Re-frame after a canvas resize — the fitting FOV depends on the new aspect. */
+  override resize(width?: number, height?: number): void {
+    super.resize(width, height);
+    if (!this.attached && this.lastLayout) {
+      this.applyCameraFraming(this.lastLayout);
+    }
   }
 
   /**
@@ -402,7 +442,31 @@ export class GuiRender extends Render {
           const icon = scaled ?? (img as unknown as ImageBitmap);
           layers.push({ texture: "", image: icon as unknown as ImageBitmap, pos: [r.x, r.y], name: `slot-${index}` });
         } else {
-          layers.push(...containerItemLayers(spec, new Map([[index, item]])));
+          // Flat path. Pane-style blocks (glass panes, iron bars) fall through
+          // resolveIconKind as "item" — their block models are multipart-only
+          // (`_post`/`_side`, no `block/<name>.json`) and MC 26.2 removed their
+          // `models/item` files — yet their flat texture lives under `block/`.
+          // Fallback chain: `item/<name>` → `block/<name>` → for `*_pane`,
+          // `block/<base>` (glass panes have no texture of their own; vanilla
+          // renders their item icon with the full glass block texture). All
+          // misses throw into the placeholder path below.
+          const flat = itemTexturePath(item.material);
+          const candidates = [flat, flat.replace(/^item\//, "block/")];
+          if (flat.endsWith("_pane")) {
+            candidates.push(flat.replace(/^item\//, "block/").replace(/_pane$/, ""));
+          }
+          let texture: string | null = null;
+          for (const candidate of candidates) {
+            try {
+              await loadTextureImage(this.source, candidate, this.cache);
+              texture = candidate;
+              break;
+            } catch {
+              // try the next candidate
+            }
+          }
+          if (texture == null) throw new Error(`no flat texture for "${item.material}" (tried ${candidates.join(", ")})`);
+          layers.push({ texture, pos: [r.x, r.y], name: `slot-${index}` });
         }
       } catch (err) {
         console.warn(`[GuiRender] Failed to render item "${item.material}" in slot ${index}:`, err);
